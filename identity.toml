@@ -1,0 +1,23 @@
+# What this project is. `tools/ops-docs write` renders it into the identity region of
+# README.md and AGENTS.md; `tools/ops-docs check` refuses a commit while they differ.
+# Design: ops docs/specs/2026-09-22-project-guides-design.md §3.
+name = "band"
+aliases = []
+# At most 80 characters: this line sits in every agent session in every project.
+purpose = "Single-agent and multi-agent orchestration across harnesses and domains"
+# One to three sentences, at most 400 characters: what it does and for whom.
+abstract = """
+Band's goal is mostly autonomous work by one or more agents across harnesses and
+domains. The intended system composes workflows, role context, tools and resource
+limits, while each work source retains authority over completion.
+"""
+# Documents that are the authority for what is built or decided; each must be tracked.
+authority = ["docs/attempts.md", "docs/policy.md"]
+# Directories with their own identity.toml, README.md, and AGENTS.md.
+subsystems = []
+
+[documents]
+standard = 1
+
+[code]
+standard = 1

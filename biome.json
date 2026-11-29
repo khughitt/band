@@ -1,0 +1,9 @@
+{
+	"$schema": "https://biomejs.dev/schemas/1.9.0/schema.json",
+	"files": {
+		"maxSize": 2097152,
+		"ignore": ["**/node_modules", "**/.worktrees", "**/.superpowers", "**/.tt", "tasks/files"]
+	},
+	"formatter": { "enabled": true, "lineWidth": 120 },
+	"linter": { "enabled": true, "rules": { "recommended": true } }
+}

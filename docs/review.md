@@ -1,0 +1,194 @@
+# Review
+
+Type: data model; document types 1. This covers the reviewer's reply to band: the
+`band-review` block, its severity levels, what one finding is, verification items kept
+apart from defects, how the reply bears on band's verdict, and how the rubric binds the
+reviewer. The block format is currently unversioned; the pre-level labels are read only
+from stored records. [Attempts](attempts.md#checks-and-review) says when review runs and
+how the reviewer session is confined; the [attempt record](attempt-record.md#evidence-events)
+lists the `review` and `verdict` event fields; [attempt resolution](attempt-resolution.md)
+owns what a person decides about the findings. The pilot comparison and adjudication
+that also score these levels are kept in band's records, not here.
+
+## Verdict
+
+The reviewer's final text is kept as `review-reply.md` in the attempt directory. Band
+parses the last fenced block opened by a line `` ```band-review `` in it: one JSON
+object with these keys, all required. Other top-level keys are dropped.
+
+| Key | Meaning and allowed values |
+| --- | --- |
+| `findings` | Array of [findings](#findings); empty when the reviewer found no defect. |
+| `unverified` | Array of [verification items](#verification); empty when every stated requirement is established or shown missed. |
+| `verdict` | String: the reviewer's own one line. Recorded, never deciding. |
+| `clarification` | Optional single bounded non-empty string, accepted only on round 1 of a `document-revision/1` kind with `consult = "review-clarification"` alongside a blocking (`P1`, `P2` or `unverified`) review; rejected on passing reviews, in round 2 and on `single-pass/1`. |
+
+A reply band cannot parse fails the review with `review unparseable: <detail>`, the
+detail being `no reply`, `no band-review block`, `block is not JSON: <error>`, `block
+is not a JSON object`, `block lacks findings, unverified or verdict`, `malformed
+finding <json>` or `malformed unverified item <json>`. A review also fails, before or
+without parsing, as `reviewer preparation: <error>`, `review model mismatch: <detail>`,
+`review stopped: <detail>` (a cancel, a session stop such as `limit:usd`, pi's state
+not reported, catalog pricing unavailable, a local observation) or `review scope
+failed: <exit>`. A document review also fails as `review evidence unreadable: <error>`
+or `review-prompt-too-large: <detail>` before a session starts, and as `review coverage
+stale` when a sealed file changed during it ([proposals](proposals.md#review)).
+
+Band's verdict ([checks and review](attempts.md#checks-and-review)) reads the review so:
+
+- A review that ran adds the judge `review (inferred, <reviewer model>)`.
+- A failed review adds its reason.
+- A parsed review adds `review: <a> P1, <b> P2` when it has a blocking finding, and
+  `review: <n> unverified` when it has a verification item.
+- `passed` needs a parsed review and no reason from any source, so only a reply with
+  no P1 or P2 finding and no verification item can pass.
+
+## Severity levels
+
+| Level | Meaning (the rubric's) | Blocks merging | Stored label before the levels |
+| --- | --- | --- | --- |
+| `P1` | Wrong, unsafe or destructive behaviour, or the goal is not met | yes | `Critical` |
+| `P2` | A requirement, test or project rule is missed, or unrequested scope is added, in a way that must be fixed before merging | yes | `Important` |
+| `P3` | Worth fixing; does not block merging | no | `Minor` |
+
+- A new reply must use `P1`, `P2` or `P3`; any other value, an old label included, is
+  a malformed finding.
+- Attempt records written before the levels keep the old labels, and nothing rewrites
+  them. The attempt report maps them one-to-one through the table, in one shared
+  function; an unknown stored label is an error (`unknown severity <label>`).
+- Blocking means P1 or P2: either keeps the verdict from `passed`. P3 findings are
+  listed in the report and change no verdict.
+- Accepting an attempt needs a disposition for every P1 and P2 finding and every
+  verification item, and may defer only P3 ([attempt resolution](attempt-resolution.md)).
+
+## Findings
+
+A finding is one defect the change introduces or one requirement it misses.
+
+| Key | Meaning and allowed values |
+| --- | --- |
+| `severity` | `P1`, `P2` or `P3` ([levels](#severity-levels)). |
+| `file` | String: the path the finding is in; for a document, the record id or `proposal`. |
+| `line` | Integer, or `null` when no line applies. |
+| `summary` | String: the defect, naming each location it covers. |
+| `fix` | String: the one change that removes it. |
+
+Band rejects a finding that is not an object, has a missing or wrong-typed key, or
+any other `severity`; keys beyond these are not checked and are recorded as given.
+The `review` event keeps each finding with a reference
+`finding-<sha256>`, the SHA-256 of the canonical JSON of `{subject, index, finding}`,
+which a person's disposition names.
+
+The counting rules are the rubric's and no parser enforces them:
+
+- One finding per fix: symptoms one change removes are one finding with every
+  location named; a problem needing two independent changes is two findings.
+- Only what the change introduces or misses. A defect already present at the branch
+  point that the goal does not ask to fix is pre-existing and goes in prose.
+- Status facts are not findings: how the worker stopped, the checks' exit and
+  uncommitted work are what band observed. The defect a failed check shows in the
+  diff is a finding.
+
+## Verification
+
+A verification item is a requirement the source states that the review packet cannot
+establish, kept apart from defects: "no findings" and an open item can hold together.
+
+| Key | Meaning and allowed values |
+| --- | --- |
+| `requirement` | Non-empty string: the source text it rests on, quoted from the goal (including a stated outcome), the acceptance or an explicit verification step. |
+| `evidence` | String: what would establish it. |
+
+Band rejects an item that is not an object, has an empty or missing `requirement`, or
+a non-string `evidence`. The `review` event gives each an `unverified-<sha256>`
+reference, built as a finding's is. By the rubric, a requirement cannot be established
+when its proof needs a command the checks did not run, a file in another repository or
+editor behaviour. A requirement the diff shows missed stays a finding, and one the
+source does not state (a check the reviewer would like) goes in prose. Any item keeps
+the verdict from `passed`.
+
+## Rubric
+
+A kind names its rubric in `[review] rubric`, a path under the band checkout
+([kinds](policy.md#kinds)); `code-xs` uses `rubrics/code-review.md` and
+`curation-proposal` uses `rubrics/curation-review.md`, whose packet (rubric, goal,
+acceptance, status, frozen input and proposal, with no tools) is described in
+[proposals](proposals.md#review). For a change, band reads the
+file when review starts and places it verbatim in the prompt, after the line
+`band-instructions-sha256:<digest>` (the SHA-256 of the goal and acceptance) and before
+these sections, in order:
+
+1. The project's guide (AGENTS.md), or `(none)`.
+2. Goal, and Acceptance (`(none stated beyond the goal)` when empty).
+3. Check log (observed by band): its last 20,000 characters.
+4. Status (observed by band): `worker` (`settled` or `stopped: <stop>`), `checks`
+   (`exit <n>`, `signal <name>`, `reached their ceiling`, `no exit status` or
+   `not run`) and `uncommitted work` (`yes`, `no`).
+5. Diff shape (observed by band): per path the lines added and removed, the longest
+   added line, the final-newline change and whether the name is a known lockfile.
+6. With a frozen subject, the whole deliverable against the review base, as the
+   subject's JSON; then the diff against the review base, or against the branch point
+   without a subject.
+
+`rubrics/code-review.md` asks the reviewer to judge outcome, then proof, then
+architecture, rates an unrequested dependency or lockfile entry P2 unless the goal needs
+it and a layout rewrite P2 when the result can no longer be reviewed as a diff, and
+states the counting and verification rules above and the block format. Band enforces
+only the block, its keys and the levels; the rubric's judgment rules bind the reviewer
+as instructions.
+
+Known gap: a change's attempt record names the rubric path through the kind but not a
+digest of the rubric's bytes, so an edited rubric changes later reviews without a
+recorded difference. A document review records `rubricDigest` in its packet.
+
+
+## Saved request handoff
+
+An explicit route saves `review-request.md` beside `review-snapshot.json` and
+the inert `review-data/files/` directory. Identify the source subject by its
+attempt ID, captured Git tree and manifest digest. Give the operator the saved
+packet and authorized snapshot bytes with the packet and snapshot digests from
+the attempt. Match both digests before sending any content. The packet
+contains the read index and expects the same `band-review` reply described
+above.
+
+For a direct-only route, the operator starts their eligible native session and
+submits that packet. They return the packet digest, exact subject and any
+observed native reference with the reply. For example, a synthetic result
+carrying an empty findings array, an empty unverified array and verdict
+`"pass"` parses as a passing review of the supplied subject. Record its
+provenance as a user-started session. The source owner still judges the
+subject and applies the normal resolution decision. The user-started handoff
+leaves automated confinement, included funding, native usage and cancellation
+observations unknown.
+
+
+## Offline Claude qualification card
+
+Use `node scripts/review-card.ts prepare <new-directory>` with a private
+disposable location on host-local storage. It prints the card path, SHA-256
+and three reservation IDs. The card freezes a captured demo artifact, sealed
+review packet, fixture-only recipe and the prepared build. The host launch
+uses Bubblewrap PID and network namespaces with Linux pidfds. The command
+refuses when those controls cannot be established.
+
+Run `node scripts/review-card.ts run <card> <digest> <slot>` with
+`manual-baseline`, `band-completion` or `band-cancellation`. The owner
+starts the first command manually. The second exercises Band's routed
+review. For the third, signal the command in flight after the fixture writes
+its per-session `ready` marker. A reservation is never reusable. To
+reconcile stale ownership after an interrupted controller, run
+`node scripts/review-card.ts reconcile <card> <digest>` on the same host
+and boot. If cleanup remains unverified, admission stays fenced. The
+journal is checked against independently synced transition witnesses, so
+loss of a complete suffix leaves it closed. Preparation and launch check
+the working runtime files against the recorded Git tree.
+
+Each slot asks the dummy CLI for two turns and enforces a five-second
+execution deadline and 256 KiB of accepted combined stdout and stderr.
+The adapter records `limit:turns` for the fixture's terminal exhaustion
+and `limit:output` for a byte-cap breach. During cancellation it
+recognizes a matching fixture acknowledgement within the one-second
+grace period, while preserving `cancelled` and applying the stream cap.
+Cleanup has a three-second deadline and is observed separately. Provider
+settlement remains unknown. This command has no live Claude route.

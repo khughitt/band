@@ -1,0 +1,23 @@
+{
+	"tasks": [
+		{
+			"id": "sci-394e6e",
+			"title": "Ordinary todo",
+			"status": "todo",
+			"priority": 2,
+			"size": "xs",
+			"complexity": "low",
+			"process": "direct",
+			"parallel": false,
+			"lane": false,
+			"reviewed": false,
+			"awaiting_user": false,
+			"needs_review": false,
+			"created": "2026-10-30T15:00:57Z",
+			"updated": "2026-10-30T15:00:57Z",
+			"child_count": 0,
+			"open_descendant_count": 0
+		}
+	],
+	"warnings": []
+}

@@ -1,0 +1,92 @@
+# Copy to $XDG_CONFIG_HOME/band/policy.toml and edit. This file grants; kinds only request (docs/policy.md#grants).
+# Model ids are pi's provider/model; check them with `pi --list-models`.
+
+[sources.tasks]
+projects = ["mind6"]
+# Document kinds granted by name (docs/proposals.md); absent means none. Their worker and
+# their reviewer (of another family) must both be no-secret local models, granted as below.
+# document_kinds = ["curation-proposal"]
+# A two-role document-revision/1 kind additionally requires explicit per-attempt bounds:
+# [sources.tasks.revision.curation-revision]
+# max_launches = 4
+# tokens = 1600000
+# wall_seconds = 3600
+# question_route = "operator"
+tools = ["read", "bash", "edit", "write", "grep", "find", "ls"]
+unattended = false
+
+[sources.tasks.ceilings]
+usd = 5.0
+tokens = 4000000
+wall_seconds = 3600
+
+[sources.tasks.review_ceilings]
+usd = 5.0
+tokens = 2000000
+wall_seconds = 1800
+
+[sources.tasks.checks]
+wall_seconds = 3600
+
+# Supervised runs require both review capacity and an initialized host-local namespace.
+# See docs/policy.md#supervised-cutover before enabling the example admission table.
+[sources.tasks.dispatch]
+review_cap = 1
+
+# [sources.tasks.dispatch.admission]
+# state_root = "/canonical/local/state/band"  # the parent of the configured attempts directory
+# execution_cap = 2                         # concurrent attempts
+# interactive_reserve = 1                   # execution slots held for interactive use
+# After band admission init, pin its receipt here.
+# namespace = "<32 lowercase hexadecimal characters>"
+
+[[sources.tasks.workers]]
+id = "anthropic/claude-sonnet-5-5"
+family = "anthropic/claude"
+subscription = false
+credential = { env = "ANTHROPIC_API_KEY", file = "~/.config/band/keys/anthropic" }
+
+[[sources.tasks.reviewers]]
+id = "openai/gpt-6.1"
+family = "openai/gpt"
+subscription = false
+credential = { env = "OPENAI_API_KEY", file = "~/.config/band/keys/openai" }
+
+# Per project: environment variables the work environment passes through (true) or sets ("value").
+[sources.tasks.project_env.mind6]
+
+# A custom pi provider (not a built-in one): band writes its definition into each attempt's models.json.
+# The file holds one provider object in pi's models.json schema; sha256 pins its bytes (`sha256sum`).
+# Models on it are granted above as workers/reviewers with ids like "hyper/<model>", and every
+# one of them must name the same credential.env as the definition's apiKey ("$ENV" or "${ENV}").
+# [sources.tasks.providers.hyper]
+# file = "~/.config/band/providers/hyper.json"
+# sha256 = "<hex digest of the file's bytes>"
+
+# A no-secret local model (docs/local-models.md): an unauthenticated loopback endpoint, granted
+# explicitly with no key and a pinned qualification. Its provider definition must use
+# baseUrl "http://127.0.0.1:<port>/v1", apiKey "ollama" and zero prices. Not enabled by default.
+# [[sources.tasks.workers]]
+# id = "ollama/qwen3:8b"
+# family = "qwen/qwen3"
+# subscription = false
+# credential = { mode = "none" }
+# local = { qualification_file = "~/.config/band/local/qualification.json", sha256 = "<hex digest>" }
+# [sources.tasks.providers.ollama]
+# file = "~/.config/band/providers/ollama.json"
+# sha256 = "<hex digest of the file's bytes>"
+
+# A named included-only Claude Code review requires a pinned recipe and funding qualification.
+# [sources.tasks.review_routes.claude-sonnet-included]
+# harness = "claude-code"
+# model = "claude-sonnet-5-5"
+# family = "anthropic"
+# funding = "included-only"
+# recipe_file = "/operator/recipes/claude-review.json"
+# recipe_sha256 = "<64 lowercase hex>"
+# qualification_file = "/operator/qualifications/claude-review.json"
+# qualification_sha256 = "<64 lowercase hex>"
+
+# Disclose the complete captured tree of the named projects to this destination.
+# [sources.tasks.review_disclosure]
+# claude-sonnet-included = ["mind6"]

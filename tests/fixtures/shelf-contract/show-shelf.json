@@ -1,0 +1,40 @@
+{
+	"task": {
+		"id": "sci-fa5e11",
+		"title": "Woken shelf",
+		"status": "shelved",
+		"priority": 2,
+		"size": "xs",
+		"complexity": "low",
+		"process": "direct",
+		"parallel": false,
+		"lane": false,
+		"reviewed": false,
+		"awaiting_user": false,
+		"defer": "2026-11-29",
+		"wake_on": ["sci-d0203b"],
+		"created": "2026-10-30T15:00:57Z",
+		"updated": "2026-10-30T15:00:58Z",
+		"tags": ["band-code-xs"],
+		"body": "",
+		"notes": [
+			{
+				"at": "2026-10-30T15:00:57Z",
+				"by": "add",
+				"text": "created"
+			},
+			{
+				"at": "2026-10-30T15:00:57Z",
+				"by": "fixture",
+				"text": "shelved: pilot closes"
+			}
+		]
+	},
+	"needs_review": true,
+	"review_reason": "woken",
+	"deferred": {
+		"until": "2026-11-29",
+		"due": false
+	},
+	"warnings": []
+}

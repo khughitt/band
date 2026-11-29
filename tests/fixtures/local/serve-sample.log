@@ -1,0 +1,39 @@
+slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+slot   operator(): id  0 | task 0 | new prompt, n_ctx_slot = 16384, n_keep = 4, task.n_tokens = 276
+slot   operator(): id  0 | task 0 | cached n_tokens = 0, memory_seq_rm [0, end)
+slot init_sampler: id  0 | task 0 | init sampler, took 0.04 ms, tokens: text = 276, total = 276
+slot print_timing: id  0 | task 0 | n_gen =    100, tg =   5.31 t/s, tg_3s =   5.37 t/s
+slot print_timing: id  0 | task 0 | n_gen =    117, tg =   5.33 t/s, tg_3s =   5.42 t/s
+slot print_timing: id  0 | task 0 | n_gen =    132, tg =   5.27 t/s, tg_3s =   4.88 t/s
+slot print_timing: id  0 | task 0 | n_gen =    148, tg =   5.24 t/s, tg_3s =   5.03 t/s
+slot print_timing: id  0 | task 0 | n_gen =    162, tg =   5.18 t/s, tg_3s =   4.62 t/s
+slot print_timing: id  0 | task 0 | n_gen =    178, tg =   5.19 t/s, tg_3s =   5.26 t/s
+slot print_timing: id  0 | task 0 | n_gen =    193, tg =   5.16 t/s, tg_3s =   4.86 t/s
+slot print_timing: id  0 | task 0 | n_gen =    210, tg =   5.18 t/s, tg_3s =   5.41 t/s
+slot print_timing: id  0 | task 0 | n_gen =    225, tg =   5.17 t/s, tg_3s =   4.98 t/s
+slot print_timing: id  0 | task 0 | n_gen =    240, tg =   5.15 t/s, tg_3s =   4.84 t/s
+slot print_timing: id  0 | task 0 | n_gen =    256, tg =   5.14 t/s, tg_3s =   5.03 t/s
+slot print_timing: id  0 | task 0 | n_gen =    271, tg =   5.13 t/s, tg_3s =   4.90 t/s
+slot print_timing: id  0 | task 0 | n_gen =    286, tg =   5.10 t/s, tg_3s =   4.68 t/s
+slot print_timing: id  0 | task 0 | n_gen =    301, tg =   5.08 t/s, tg_3s =   4.69 t/s
+slot print_timing: id  0 | task 0 | n_gen =    316, tg =   5.07 t/s, tg_3s =   4.85 t/s
+slot print_timing: id  0 | task 0 | n_gen =    330, tg =   5.04 t/s, tg_3s =   4.56 t/s
+slot print_timing: id  0 | task 0 | n_gen =    344, tg =   5.02 t/s, tg_3s =   4.56 t/s
+slot print_timing: id  0 | task 0 | n_gen =    358, tg =   4.99 t/s, tg_3s =   4.41 t/s
+slot print_timing: id  0 | task 0 | n_gen =    372, tg =   4.98 t/s, tg_3s =   4.65 t/s
+slot print_timing: id  0 | task 0 | prompt eval time =     550.54 ms /   276 tokens (    1.99 ms per token,   501.32 tokens per second)
+slot print_timing: id  0 | task 0 |        eval time =   75359.91 ms /   376 tokens (  200.96 ms per token,     4.98 tokens per second)
+slot print_timing: id  0 | task 0 |       total time =   75910.46 ms /   652 tokens
+slot print_timing: id  0 | task 0 |    graphs reused =        374
+slot print_timing: id  0 | task 0 |   graph reallocs =          1    /     0        (same size) / (changed size)
+slot      release: id  0 | task 0 | stop processing: n_tokens = 651, truncated = 0
+srv  update_slots: all slots are idle
+[GIN] 2026/10/28 - 08:04:08 | 200 |    1m20s |       127.0.0.1 | POST     "/v1/chat/completions"
+slot launch_slot_: id  0 | task 568 | processing task, is_child = 0
+slot   operator(): id  0 | task 568 | new prompt, n_ctx_slot = 16384, n_keep = 4, task.n_tokens = 23
+slot   operator(): id  0 | task 568 | cached n_tokens = 3, memory_seq_rm [3, end)
+slot init_sampler: id  0 | task 568 | init sampler, took 0.00 ms, tokens: text = 23, total = 23
+slot print_timing: id  0 | task 568 | n_gen =    100, tg =   5.37 t/s, tg_3s =   5.42 t/s
+[GIN] 2026/10/28 - 08:09:46 | 500 |    3m40s |       127.0.0.1 | POST     "/v1/chat/completions"
+srv          stop: cancel task, id_task = 568
+slot      release: id  0 | task 568 | stop processing: n_tokens = 1086, truncated = 0

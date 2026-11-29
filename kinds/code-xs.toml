@@ -1,0 +1,34 @@
+# A direct, extra-small development task (docs/policy.md#kinds). Requests only: the policy grants.
+name = "code-xs"
+source = "tasks"
+deliverable = "change"
+process = "direct"
+size = "xs"
+context = ["global", "project", "profile"]
+tools = ["read", "bash", "edit", "write", "grep", "find", "ls"]
+consult = "never"
+
+[flow]
+procedure = "single-pass/1"
+producer = "worker"
+
+[team.worker.model]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+thinking = "medium"
+
+[team.worker.budget]
+usd = 2.0
+tokens = 2000000
+wall_seconds = 1800
+
+[review]
+rubric = "rubrics/code-review.md"
+models = []
+[review.budget]
+usd = 2.0
+tokens = 1000000
+wall_seconds = 900
+
+[checks]
+wall_seconds = 1800

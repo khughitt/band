@@ -1,0 +1,4 @@
+# Attended Flows implementation review. Requests only; the operator grant authorizes each dispatch.
+name = "artifact-review"
+source = "flows"
+default_lead = "pi-hyper-readonly"

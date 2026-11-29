@@ -1,0 +1,19 @@
+{
+	"compilerOptions": {
+		"target": "ES2024",
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
+		"strict": true,
+		"noEmit": true,
+		"allowImportingTsExtensions": true,
+		"erasableSyntaxOnly": true,
+		"verbatimModuleSyntax": true,
+		"skipLibCheck": true,
+		"lib": ["ES2024"],
+		"types": ["node"]
+	},
+	// Outside the program: tests/fixtures/conversation-extension.mjs
+	// and tests/fixtures/interrupt-recovery.mjs are plain-JS Pi extensions the tests load by
+	// path. Without allowJs, tsc skips them; typing them needs the extension API's shapes.
+	"include": ["src", "tests", "scripts", "vitest.config.ts"]
+}

@@ -1,0 +1,64 @@
+{
+	"tasks": [
+		{
+			"id": "sci-fa5e11",
+			"title": "Woken shelf",
+			"status": "shelved",
+			"priority": 2,
+			"size": "xs",
+			"complexity": "low",
+			"process": "direct",
+			"parallel": false,
+			"lane": false,
+			"reviewed": false,
+			"awaiting_user": false,
+			"needs_review": true,
+			"review_reason": "woken",
+			"created": "2026-10-30T15:00:57Z",
+			"updated": "2026-10-30T15:00:58Z",
+			"tags": ["band-code-xs"],
+			"wake_on": ["sci-d0203b"],
+			"child_count": 0,
+			"open_descendant_count": 0,
+			"deferred": {
+				"until": "2026-11-29",
+				"due": false
+			}
+		},
+		{
+			"id": "sci-394e6e",
+			"title": "Ordinary todo",
+			"status": "todo",
+			"priority": 2,
+			"size": "xs",
+			"complexity": "low",
+			"process": "direct",
+			"parallel": false,
+			"lane": false,
+			"reviewed": false,
+			"awaiting_user": false,
+			"needs_review": false,
+			"created": "2026-10-30T15:00:57Z",
+			"updated": "2026-10-30T15:00:57Z",
+			"child_count": 0,
+			"open_descendant_count": 0
+		},
+		{
+			"id": "sci-acd7ff",
+			"title": "Legacy stranded shelf",
+			"status": "shelved",
+			"priority": 2,
+			"parallel": false,
+			"lane": false,
+			"reviewed": false,
+			"awaiting_user": false,
+			"needs_review": true,
+			"review_reason": "stranded",
+			"created": "2026-10-30T15:00:57Z",
+			"updated": "2026-10-30T15:00:57Z",
+			"child_count": 0,
+			"open_descendant_count": 0
+		}
+	],
+	"warnings": []
+}

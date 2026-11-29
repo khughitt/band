@@ -1,0 +1,110 @@
+name: Band verification
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      TT_FORCE: '1'
+      GIT_CONFIG_NOSYSTEM: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: band
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: band
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: khughitt/tasks
+          ref: bc96397008c72f9a7660ce85c93d5b9cd5e4e0fd
+          path: tasks
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: khughitt/tasks
+          ref: fa58ab31acd757f59798537b6957e540fdccb9fb
+          path: tasks-old
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '26.5.0'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: khughitt/dotfiles
+          ref: 2a686c0c4915ba0daae9f6455cfe45233780fc33
+          path: dotfiles
+          persist-credentials: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        with:
+          just-version: '1.59.0'
+      - name: Install setup capability
+        run: |
+          if ! command -v attr || ! command -v zsh; then
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y attr zsh
+          fi
+      - name: Isolate verification inputs
+        run: |
+          mkdir -p "$RUNNER_TEMP/band-home" "$RUNNER_TEMP/band-config" "$RUNNER_TEMP/band-state" "$RUNNER_TEMP/band-evidence" "$RUNNER_TEMP/band-tools" "$RUNNER_TEMP/band-tmp"
+          ln -s "$GITHUB_WORKSPACE/dotfiles/bin/work-link" "$RUNNER_TEMP/band-tools/work-link"
+          echo "$RUNNER_TEMP/band-tools" >> "$GITHUB_PATH"
+          {
+            echo "HOME=$RUNNER_TEMP/band-home"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/band-config"
+            echo "XDG_STATE_HOME=$RUNNER_TEMP/band-state"
+            echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/band-home/gitconfig"
+            echo "TT_LOG=$RUNNER_TEMP/band-evidence/runs.jsonl"
+            echo "EVIDENCE_DIR=$RUNNER_TEMP/band-evidence"
+            echo "RUSTUP_HOME=$RUNNER_TEMP/band-rustup"
+            echo "CARGO_HOME=$RUNNER_TEMP/band-cargo"
+            echo "TMPDIR=$RUNNER_TEMP/band-tmp"
+          } >> "$GITHUB_ENV"
+      - name: Build pinned tasks dependency and old writer fixture
+        working-directory: .
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --locked --release --manifest-path tasks-old/Cargo.toml --target-dir "$RUNNER_TEMP/tasks-target"
+          mkdir -p "$RUNNER_TEMP/band-old-tasks"
+          cp "$RUNNER_TEMP/tasks-target/release/tasks" "$RUNNER_TEMP/band-old-tasks/tasks"
+          echo "BAND_FIXTURE_OLD_TASKS_BIN=$RUNNER_TEMP/band-old-tasks/tasks" >> "$GITHUB_ENV"
+          cargo +1.99.1 build --locked --release --manifest-path tasks/Cargo.toml --target-dir "$RUNNER_TEMP/tasks-target"
+          echo "$RUNNER_TEMP/tasks-target/release" >> "$GITHUB_PATH"
+      - name: Install pinned npm and hydrate Band
+        run: |
+          npm install --prefix "$RUNNER_TEMP/band-npm" --ignore-scripts --no-audit --no-fund npm@11.17.0
+          echo "$RUNNER_TEMP/band-npm/node_modules/.bin" >> "$GITHUB_PATH"
+          npm exec --yes --package=npm@11.17.0 -- just setup
+      - name: Inventory expected suite and versions
+        run: |
+          git ls-files -- 'tests/**/*.test.ts' 'tests/*.test.ts' | sort -u > "$EVIDENCE_DIR/expected-files.txt"
+          test -s "$EVIDENCE_DIR/expected-files.txt"
+          { node --version; npm --version; just --version; python3 --version; rustc +1.99.1 --version; tasks --version; "$BAND_FIXTURE_OLD_TASKS_BIN" --version; zsh --version; git rev-parse HEAD; git -C ../tasks rev-parse HEAD; git -C ../tasks-old rev-parse HEAD; git -C ../dotfiles rev-parse HEAD; sha256sum ../dotfiles/bin/work-link; } > "$EVIDENCE_DIR/versions.txt"
+      - name: Run complete portable verification
+        run: |
+          set -o pipefail
+          env -i PATH="$PATH" HOME="$HOME" USER=band-ci \
+            XDG_CONFIG_HOME="$XDG_CONFIG_HOME" XDG_STATE_HOME="$XDG_STATE_HOME" \
+            GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
+            TT_LOG="$TT_LOG" EVIDENCE_DIR="$EVIDENCE_DIR" TT_FORCE=1 GITHUB_ACTIONS=true \
+            TMPDIR="$TMPDIR" BAND_FIXTURE_OLD_TASKS_BIN="$BAND_FIXTURE_OLD_TASKS_BIN" \
+            just ci-test 2>&1 | tee "$EVIDENCE_DIR/ci-test.log"
+      - name: Retain verification evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: band-verification-${{ github.run_id }}
+          path: ${{ runner.temp }}/band-evidence
+          retention-days: 30
+          if-no-files-found: error
