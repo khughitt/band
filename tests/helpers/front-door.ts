@@ -18,8 +18,10 @@ export function frontDoor() {
 	mkdirSync(join(root, "bin"));
 	mkdirSync(join(root, "tools"));
 	mkdirSync(join(root, "evidence"));
+	mkdirSync(join(root, "scripts"));
 	copyFileSync(join(source, "justfile"), join(root, "justfile"));
 	copyFileSync(join(source, "tools/tt"), join(root, "tools/tt"));
+	copyFileSync(join(source, "scripts/lineage-guard.ts"), join(root, "scripts/lineage-guard.ts"));
 	const env: Record<string, string> = {
 		PATH: process.env.PATH ?? "",
 		HOME: join(root, "home"),
