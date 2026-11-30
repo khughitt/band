@@ -49,8 +49,11 @@ band recover
 
 `band run` prints one JSON object (`attemptId`, `ended`, `verdict`, `reportPath`,
 `detail`, `exitCode`, `recovered`); [end reasons](attempt-record.md#end-reasons) give
-its exit codes. SIGINT or SIGTERM cancels the attempt; a second signal exits 130 at
-once. `band recover` prints one JSON line per unfinished attempt (`id`, `case`, `ended`,
+its exit codes. Some exits print no JSON, only a message on stderr: usage errors
+(including a bad `--review`, `--review-route` or budget value), a missing policy and a
+failure to set up its dependencies (such as `tasks` or `pi` not found on `PATH`) exit 2,
+and an unexpected error exits 1. SIGINT or SIGTERM cancels the attempt; a second signal
+exits 130 at once, with no JSON. `band recover` prints one JSON line per unfinished attempt (`id`, `case`, `ended`,
 and `skipped`, `retry`, `error` or `issues`) and exits 1 if any has an `error`.
 
 ## Supervised offline development
@@ -391,7 +394,9 @@ and tasks configuration, the policy, `~/.pi/agent`) and enters `working`.
 This section is a change kind's; a document kind's validation, bound review and verdict
 are in [proposals](proposals.md#validation).
 
-1. Band freezes the result: refs `refs/band/artifacts/<attempt>/<tree>/<role>-<object>`
+1. Band freezes the result (and again after the checks and after the review, up to
+   three times, each with its own manifest and `artifact` event): refs
+   `refs/band/artifacts/<attempt>/<tree>/<role>-<object>`
    for tree, HEAD, start commit and review base, a manifest `artifact-<uuid>.json`, and
    an `artifact` event with the subject (repository, `startCommit`, `reviewBase`, `head`,
    `tree`, `patchDigest`, `dirtyDigest`, `manifestDigest`), or `artifact-unavailable`.
@@ -491,9 +496,10 @@ Locks are exclusive `flock`s on this host; they do not serialize hosts.
 whose round-1 clarification is parked on the user in Tasks and published in Relay, which
 is skipped as `waiting` and left intact for `band resume` or `band cancel` — and for each:
 
-1. take its item and attempt locks (and a retry predecessor's) without waiting; held,
-   it is `skipped: locked`. An externally registered attempt is left to an identical
-   `band resolve record` replay;
+1. take its item and attempt locks (and a retry predecessor's) without waiting; a held
+   item or attempt lock is `skipped: locked`, a held predecessor lock an `error` to retry
+   later. An attempt already ended under the lock is `skipped: already-ended`. An
+   externally registered attempt is left to an identical `band resolve record` replay;
 2. drop a torn last line (`torn-tail-dropped`), log `recovery-started` (`foundIn`,
    `runner`) and stop every `band-<id>-*` unit; a failure leaves it `recovering`;
 3. check retry consumption; publish pending resolution intents or report why not; log

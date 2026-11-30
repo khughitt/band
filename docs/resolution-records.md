@@ -43,7 +43,7 @@ A decision is a JSON object with exactly these fields and its action's fields.
 | | `before`, `after` | the landing boundary: distinct commits, `before` an ancestor of `after`, `after` an ancestor of `destination.commit` |
 | | `landingCommits` | non-empty, distinct commits each reachable from `after` and not from `before`, including `landingSubject.head` |
 | | `landingSubject` | a clean Git subject in the same repository with verified evidence and changes against its review base, whose `head` is `after` |
-| | `landingAcceptanceId` | id of `landingSubject`'s only active judgment, which must be an `accept`; required when its tree differs from the subject's or the subject was dirty, otherwise ignored (null) |
+| | `landingAcceptanceId` | id of `landingSubject`'s only active judgment, which must be an `accept`; required when its tree differs from the subject's or the subject was dirty; otherwise not read, and may be null |
 | `continue-after-integration` | `history` | one `{subject, observationDigest}` per positively integrated subject of the task, the decision's own subject included, and no others |
 | | `observationDigest` | the subject's current observation digest (below); a changed observation invalidates the continuation |
 | | `previousRequestId` | the request id of the attempt that produced `subject`; must differ from `newRequestId` |
@@ -60,7 +60,7 @@ A decision is a JSON object with exactly these fields and its action's fields.
 | | `reviewBase` | `fresh`: equal to `startCommit`; `fix`: the predecessor's `reviewBase` |
 | | `constraints` | what the retry may use (next table) |
 | | `continuationId` | id of the active `continue-after-integration`; required when the task has positive integration, null otherwise |
-| | `comparisonSubjects` | the exact subjects of every touched, unsuperseded, pending or conflicting attempt the retry may run beside; each must still be pending |
+| | `comparisonSubjects` | the exact subjects of every unsuperseded attempt whose `touched` is true or `"unknown"` and whose judgment is `pending` or `conflict`, which the retry may run beside; each listed must still be in that set |
 | | `fix` | null for `fresh`; for `fix`, the fix details (next table) with `predecessor` equal to the decision's clean Git subject |
 | `revoke-retry` | `grant` | the revoked grant's reference `{attempt, id, digest}`; `subject` and `request` must equal the grant's |
 
@@ -91,9 +91,7 @@ An observation digest is `sha256` (lowercase hex) of the UTF-8 string that
 destination, landingCommits, before, after, evidence, creditedAttempt}`, taken from the
 current observation ([observations](#observations)), with `destination` reduced to
 `{repository, ref}` (its `commit` dropped) or null, and `issues` left out
-(`observationDigest`, `src/resolution.ts`). `canonicalJson` sorts object keys at every
-depth, omits fields whose value is undefined, keeps array order, writes each scalar as
-`JSON.stringify` does, and adds no whitespace.
+(`observationDigest`, `src/resolution.ts`).
 
 A correction keeps its family: judgments (`accept`, `request-changes`, `defer`,
 `acknowledge-no-artifact`), reconciliations (`not-integrated`, `map-integration`,
@@ -109,10 +107,12 @@ in its `format` ([proposals](proposals.md#document-and-subject)). `{kind: "exter
 revision, digest}` parses, but no reader verifies it.
 
 Attempt ids are canonical ULIDs, digests 64 lowercase hex characters, Git objects full
-40- or 64-character ids. Canonical JSON sorts keys at every depth, omits absent fields
-and has no whitespace; a decision's digest is the SHA-256 of its canonical JSON. No
-string may hold an absolute, home (`~`, `$VAR/`) or `file:/` path, a backslash, a `..`
-segment, or a control character other than tab and newline.
+40- or 64-character ids. Canonical JSON (`canonicalJson`) sorts object keys at every
+depth, omits fields whose value is undefined, keeps array order, writes each scalar as
+`JSON.stringify` does, and adds no whitespace; a decision's digest is the SHA-256 of its
+canonical JSON. No string may hold an absolute, home (`~`, `$VAR/`) or `file:/` path, a
+backslash, a `..` segment, or a control character other than tab, newline and carriage
+return.
 
 The parser refuses (`decision-invalid`) an unknown action or field, unsorted or
 repeated expectations, `accept` or `request-changes` of a `no-artifact` subject,
@@ -213,7 +213,7 @@ document's review is bound only when its `packet` matches the subject
 `retryGrants[]`: `reference`, `confirmed` (recorded and its `retry-published` receipt
 present), `consumedBy`, `revoked`, `usable`, `issues`. `notesSince`: `state` (`known`,
 `unknown`), and `count` and `otherCount` (notes other than resolution notes) appended
-since the newest attempt's `noteCursor`. Issues in the report are `{check, attempt}`.
+since the newest attempt's `noteCursor`, both null when `state` is `unknown`. Issues in the report are `{check, attempt}`.
 
 ## Observations
 
@@ -241,13 +241,13 @@ decision may close ([integration](attempt-resolution.md#retry-integration-and-ca
 
 | `state` | Meaning |
 | --- | --- |
-| `observed-ancestry` | a clean subject with changes whose `head` the tip reaches, introduced by a first-parent commit (`head` itself or a two-parent merge of it) whose result matches the subject on every deliverable path and that introduces no other path |
+| `observed-ancestry` | a clean subject with changes whose `head` the tip reaches, introduced by a first-parent commit (`head` itself or a two-parent merge of it) whose result matches the subject on every deliverable path and that changes no other path |
 | `confirmed-mapping` | an active, unretracted `map-integration` verifies ([integration](attempt-resolution.md#retry-integration-and-capacity)); Git proves reachability, not equivalence |
 | `included-via-fix` | the subject is a fix predecessor: its verified lineage (a consumed `fix` grant or a registration) ends in an accepted, positively integrated fix whose landing first made the subject reachable |
 | `not-observed` | Git was read, but the subject is dirty, unchanged from its review base or not reached; this asserts nothing |
-| `unknown` | Git, objects or subject unreadable; another repository; a decision conflict; an `external` or missing subject; a reachable subject whose landing changed or added paths (`reachable:<head>`); conflicting observations; or an invalid positive proof |
+| `unknown` | Git, objects or subject unreadable, including a default branch that cannot be read; another repository; a decision conflict; an `external` or missing subject; a reachable subject whose landing changed or added paths (`reachable:<head>`); conflicting observations; or an invalid positive proof |
 | `stale` | a mapping whose destination commit the tip no longer reaches |
-| `not-applicable` | a `no-artifact` or document subject |
+| `not-applicable` | a `no-artifact` or document subject, even when the default branch cannot be read; an `external` subject is `unknown` instead |
 
 The sweep decision's `retry` is `{required, common, grants: [{id, issues}]}`.
 `required` is true when any attempt is touched or `"unknown"`; `common` holds the

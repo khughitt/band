@@ -22,22 +22,24 @@ for each.
 
 In order, each command in band's allowlisted environment ([environment](attempts.md#environment)):
 
-1. The policy, as `band run` loads it, and every kind file.
-2. This host's attempt store, every `events.jsonl` under
+1. The flows project's root (`tasks projects`), for its `evals/trials`; none when
+   flows is not registered.
+2. The policy, as `band run` loads it, and every kind file.
+3. This host's attempt store, every `events.jsonl` under
    `$XDG_STATE_HOME/band/attempts/`, read without its lock and never repaired.
-3. The `--no-fetch` probe: `tasks show --no-fetch band-no-fetch-probe` and `tasks doc
+4. The `--no-fetch` probe: `tasks show --no-fetch band-no-fetch-probe` and `tasks doc
    --no-fetch band-no-fetch-probe --spec` must each exit 1 with an `invalid_id` error.
    The sweep never falls back to a read that can run a document provider.
-4. Per project: its main checkout (`tasks projects`); open tasks (`tasks list
+5. Per project: its main checkout (`tasks projects`); open tasks (`tasks list
    --project <p>`); open `halt` tasks (statuses `idea`, `todo`, `doing`, `blocked`,
    `shelved`); the project checks eligibility shares (the flows opt-in in AGENTS.md, an
    active trial under the flows project's `evals/trials`, skipped when flows is not
    registered); and per kind the ready set (`tasks ready --process <process> --size
    <size> --max-complexity mid`) and the opted-in tasks (`tasks list --tag band-<kind>`).
-5. Per opted-in task: `tasks show --no-fetch <id>`; `tasks doc --no-fetch <id> --spec`
+6. Per opted-in task: `tasks show --no-fetch <id>`; `tasks doc --no-fetch <id> --spec`
    or `--plan` for a local linked document only; and its resolution as `band resolve
    inspect` reads it, which adds `source-changed` if task or request differ between reads.
-6. The resolution of every other task the store names; `git rev-parse HEAD` of the
+7. The resolution of every other task the store names; `git rev-parse HEAD` of the
    band checkout; `tasks --version`.
 
 A failed read is recorded in `errors` or its project's `errors` (exit 1), with one of
@@ -68,7 +70,7 @@ gives `not-selected`; else any `refusal` gives `refused`; else any `unknown` giv
 
 | Check | Class | When |
 | --- | --- | --- |
-| `task-unreadable` | unknown | `tasks show` failed; no task reasons follow |
+| `task-unreadable` | unknown | `tasks show` failed; no selection, readiness or request reasons follow, and `resolution-unavailable` does |
 | `status` | filter / refusal | `idea` / `doing` or `blocked` |
 | `process`, `size` | filter / unknown | differs from the kind's / unset (`unassessed`) |
 | `complexity` | filter / unknown | other than `low` or `mid` / unset |
@@ -78,11 +80,11 @@ gives `not-selected`; else any `refusal` gives `refused`; else any `unknown` giv
 | `dependency` | refusal / unknown | status other than `done` or `dropped` / unresolved or `moved` (not followed) |
 | `halt` | refusal / unknown | another open `halt` task in the project / halts unreadable |
 | `needs` | info / refusal | declared needs, with the task in `ready` / absent from it |
-| `ready` | unknown | `tasks ready` unreadable; no reconciliation |
+| `ready` | unknown | `tasks ready` unreadable; no `needs` check and no reconciliation |
 | `ready-disagrees` | unknown | in `ready` despite readiness refusals, each then made `unknown` |
 | `ready-omitted` | unknown | absent from `ready` with no readiness refusal |
 | `request-input-external`, `request-input-unreadable` | unknown | see [Request identity](#request-identity) |
-| `resolution-unavailable` | unknown | the resolution could not be read |
+| `resolution-unavailable` | unknown | the resolution was not read, since `tasks show` failed |
 | retry reasons | refusal / unknown | the issues `band run` admission raises (below) |
 | `retry-authorization-required` | refusal | touched history and no eligible grant |
 | `accepted-awaiting-integration`, `notes-since-last-attempt`, `note-history-unknown` | info | resolution facts |

@@ -60,8 +60,18 @@ function liveReports(): Record<string, string> | null {
 	);
 }
 
-const pilot = (args: string[], env: Record<string, string> = {}) =>
-	spawnSync(process.execPath, ["scripts/pilot.ts", ...args], { encoding: "utf8", env: { ...process.env, ...env } });
+/** Runs the operator with an environment built key by key: only what pilot.ts reads, under a home this test owns. */
+const pilot = (args: string[], extra: Record<string, string> = {}) => {
+	const home = tmpDir();
+	const env = {
+		PATH: process.env.PATH ?? "",
+		HOME: home,
+		XDG_CONFIG_HOME: join(home, "config"),
+		XDG_STATE_HOME: join(home, "state"),
+		...extra,
+	};
+	return spawnSync(process.execPath, ["scripts/pilot.ts", ...args], { encoding: "utf8", env });
+};
 
 describe("pilot CLI", () => {
 	it("prints usage and exits 2 for no command or an unknown one, before loading any state", () => {
@@ -316,6 +326,9 @@ it("never asks tasks where for invalid arguments or an explicit manifest", () =>
 	expect(bad.status, bad.stderr).toBe(2);
 	expect(bad.stderr).not.toContain("where called");
 	const explicit = f.cli("next");
+	// The explicit manifest loads, so next reaches its own refusal: the fixture's manifest is unapproved.
+	expect(explicit.status, explicit.stderr).toBe(1);
+	expect(explicit.stdout).toContain("has not approved the manifest");
 	expect(explicit.stderr).not.toContain("where called");
 });
 

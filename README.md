@@ -87,7 +87,7 @@ A task-backed Pi attempt requires:
 - Linux with Node ≥ 26, `git`, `just`, `flock`, `systemd-run` and `systemctl` on PATH,
   and a working systemd user manager. Band's preflight starts a user scope before
   claiming a task; a systemd installation alone does not establish readiness.
-- Requires [tasks](https://github.com/khughitt/tasks#quick-start), with the target
+- Requires [tasks](https://github.com/khughitt/tasks#install), with the target
   project registered. The tasks CLI must support `show --no-fetch` and `doc
   --no-fetch`: band's task reads never run a document provider, and an unsupported
   flag fails explicitly. Supervised runs also require the Tasks writer with
@@ -144,7 +144,8 @@ attempt. An attempt is supervised:
 `band sweep` prints one JSON report and only reads: it starts nothing, writes nothing,
 and runs no project code or document provider. A task opts in with the tag
 `band-<kind>` (`band-code-xs`). `band resolve` records source-owned judgments,
-explicit single-use retry grants, supersession and current integration observations.
+explicit single-use retry grants, supersession and current integration observations,
+and prints one JSON object: the subcommand's result, or the refused checks under `issues`.
 A touched task needs current source readiness and a valid named grant before another
 attempt; a band park or passing model verdict supplies no permission. `band resolve
 inspect` and `reconcile` read only; `record <file> --action code-xs` records a

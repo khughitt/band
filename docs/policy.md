@@ -15,7 +15,9 @@ Band reads `$XDG_CONFIG_HOME/band/policy.toml`, or `$HOME/.config/band/policy.to
 when `XDG_CONFIG_HOME` is unset; `policy.example.toml` is a starting copy. `band run`
 and `band sweep` exit 2 when the file is missing. The SHA-256 of its bytes is the
 policy digest. An attempt reads the policy when it starts and again before and after
-its claim, and refuses with `policy-changed` if the digest moved. Unless this page says
+its claim, and stops with `policy-changed` if the digest moved or the kind file no
+longer parses to the same kind: before the claim it refuses (`refused-at-start`), after
+it the attempt ends `interrupted` with exit 2. Unless this page says
 otherwise, keys the loader does not name are ignored. A load failure names the file
 and the field (`sources.tasks.workers[0].id "x" must be provider/model`).
 
@@ -28,8 +30,8 @@ Everything sits under `[sources.tasks]`:
 | `revision.<kind>` | Optional per-kind operator ceiling table for `document-revision/1` kinds (`max_launches`, `tokens`, `wall_seconds` as positive safe integers, plus `question_route` when consultation is enabled). |
 | `tools` | Required list of pi tool names a kind may be granted. |
 | `unattended` | Required; must be `false`. |
-| `ceilings` | Required table: worker ceilings `usd`, `tokens`, `wall_seconds`, each optional, finite and positive. |
-| `review_ceilings` | Required table, same keys, for the reviewer session. |
+| `ceilings` | Required table: worker ceilings `usd`, `tokens`, `wall_seconds`, each finite and positive. The loader accepts any of them missing, but every kind requires `tokens` and `wall_seconds`, so without those two every attempt refuses `budget-not-granted`. |
+| `review_ceilings` | Required table, same keys, for the reviewer session. A default or metered Pi reviewer needs all three (see [Grants](#grants)). |
 | `checks.wall_seconds` | Required positive ceiling for each setup, baseline and checks run. |
 | `dispatch.review_cap` | Required for supervised runs. Nonnegative integer count of attempts. See [Review capacity](#review-capacity). |
 | `dispatch.admission` | Host-local capacity and namespace binding. See [Supervised cutover](#supervised-cutover). |
@@ -45,7 +47,7 @@ A model table:
 | `id` | Required pi `provider/model`; must contain `/`. The provider is one pi offers without extensions (`PI_LAUNCH_PROVIDERS` in `src/provider.ts`) or one granted under [`providers.<id>`](#providers). |
 | `family` | Required non-empty string. The reviewer must be of another family than the worker. |
 | `credential` | Required table; see [Credentials](#credentials). |
-| `subscription` | Optional boolean, default `false`. `true` meters dollars without stopping at the ceiling; rejected on a no-secret model. |
+| `subscription` | Optional boolean, default `false`. `true` meters dollars without stopping at the ceiling; `true` is rejected on a no-secret model. |
 | `local` | `{ qualification_file, sha256 }`, required on a no-secret model and rejected on any other. The file is absolute or starts with `~/`; `sha256` is 64 lowercase hex characters; no other keys. |
 
 `project_env` names are checked when an attempt builds its work environment, not at
@@ -195,9 +197,9 @@ session's `models.json`. The loader rejects it unless all of these hold:
 - With a held key, `baseUrl` is `https:` and `apiKey` is exactly `$ENV` or `${ENV}` for
   that credential; a header may carry `$` or a credential only as that reference.
 - With `mode = "none"`, `baseUrl` is `http://127.0.0.1:<port>/v1` or
-  `http://[::1]:<port>/v1`, `apiKey` is `"ollama"`, every cost is 0, and each model
-  sets `contextWindow` and `maxTokens`; no header value may contain `$`, and no
-  credential-bearing header (`authorization`, `proxy-authorization`, `cookie`,
+  `http://[::1]:<port>/v1` (a final slash allowed), `apiKey` is `"ollama"`, every cost
+  is 0, and each model sets `contextWindow` and `maxTokens`; no header value may
+  contain `$`, and no credential-bearing header (`authorization`, `proxy-authorization`, `cookie`,
   `x-api-key`, `api-key`, in any case) may be set.
 - `models` is non-empty with unique `id`s. A model has only `id`, `name`, `reasoning`,
   `input` (`text`, `image`), `contextWindow` and `maxTokens` (positive integers),
@@ -243,8 +245,9 @@ reviewer never consults the helper: it requests `high` and records the lookup as
 The worker session stops at its token ceiling (`limit:tokens`), its wall time
 (`limit:wall`) and, when a dollar ceiling is granted and the catalog prices the model
 above zero, its dollar ceiling (`limit:usd`). Zero prices or `subscription = true`
-meter dollars without a stop. With a dollar ceiling granted, catalog pricing that pi
-reports malformed or not at all stops the session before its prompt. The reviewer has
+meter dollars without a stop. With a dollar ceiling granted and no subscription,
+catalog pricing that pi reports malformed or not at all stops the session before its
+prompt; a subscription session skips the pricing check. The reviewer has
 the same stops under the review grant, which always includes dollars. Setup, baseline
 and checks each stop at the checks wall time.
 

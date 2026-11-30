@@ -148,11 +148,11 @@ reach; `recovery-started` makes it `recovering` and `ended` makes it `ended`.
 | --- | --- | --- |
 | `completed` | the worker settled; the verdict is separate | 0 |
 | `limit` | the worker stopped at a ceiling, or its usage could not be read | 0 |
-| `runtime-failed` | pi errored or its scope failed | 0 |
+| `runtime-failed` | pi errored or its scope failed, including a session stopped before its prompt (a model, pricing or local endpoint mismatch) | 0 |
 | `cancelled` | the person cancelled | 130 |
 | `refused-at-start` | a check refused before the claim, or the claim was refused | 2 |
 | `workspace-failed` | the worktree, tree checks, setup or baseline failed | 3 |
-| `interrupted` | recovery finished an unfinished attempt, or claim verification failed | 2 (claim verification) |
+| `interrupted` | recovery finished an unfinished attempt, or `band run`'s own check of its claim failed and it reconciled the task at once | 2 when `band run` ends it; none when recovery does |
 | `report-failed` | recovery finished an attempt whose source write had failed | none |
 | `external-registered` | `band resolve record` registered an external fix | none |
 
@@ -244,7 +244,7 @@ sweep, source disposition and the resolution contribution used for release.
 | `change`, `change-after-checks`, `change-after-review` | a change snapshot; `change` is `{ok: false, detail}` when the change could not be read |
 | `checks` | `exit`, `logPath`, `subject` (checked), `head`, `uncommittedDigest` |
 | `checks-coverage`, `review-coverage` | `stale` (the subject moved), `checked` or `reviewed`, `current` |
-| `review` | `ok`, `subject`, `usage`, `usageComplete`, `assistantStopReason`, `overshoot`, `providerConfig` (`before`, `after`, `changes`), `local`, `effortLookup`. When true: `findings` and `unverified` ([review](review.md)), `findingRefs` and `unverifiedRefs` (`finding-<sha256>`, `unverified-<sha256>` of subject, index and item), `verdict` (the reviewer's own word). When false: `reason` and, if captured during startup, `sessionId` |
+| `review` | `ok`, `subject`, `usage`, `usageComplete`, `assistantStopReason`, `overshoot`, `providerConfig` (`before`, `after`, `changes`), `local`, `effortLookup`. When true: `findings` and `unverified` ([review](review.md)), `findingRefs` and `unverifiedRefs` (`finding-<sha256>`, `unverified-<sha256>` of subject, index and item), `verdict` (the reviewer's own word). When false: `reason` and, if captured during startup, `sessionId`; `usage`, `usageComplete`, `assistantStopReason` and `overshoot` are null when no session ran, and `providerConfig` is null when the review agent directory was never prepared |
 | `verdict` | `outcome` (`passed`, `not-passed`, `incomplete`), `reasons`, `judges` |
 
 A document review's `review` adds `packet` after `subject`: `inputDigest`, `digest`,

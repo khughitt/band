@@ -347,7 +347,10 @@ export const plainSpawner: Spawner = (spec) => {
 	});
 };
 
-/** Every unit is named in a `scope` event before it starts, so recovery can stop it; a cancel stops it (docs/attempts.md#recovery-and-locks). */
+/**
+ * Every unit is named in a `scope` event before it starts (docs/attempt-record.md#workspace-and-scope-events), so
+ * recovery can stop it; a cancel stops it (docs/attempts.md#recovery-and-locks).
+ */
 export function startInScope(
 	a: Attempt,
 	spawner: Spawner,

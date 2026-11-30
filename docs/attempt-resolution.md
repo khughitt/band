@@ -85,7 +85,11 @@ observation operations need it.
 the lock of every involved attempt: the subject's, a supersession's replacement, a
 mapping's landing subject, comparison subjects, and every attempt of the task for a
 continuation, a retraction or a grant naming a continuation. They refuse if that set
-changed meanwhile. Locks hold on this host only
+changed meanwhile. An observation takes the item lock, then, in sorted order and
+without waiting, the locks of its subject's attempt and, when resuming a registration, of
+its attempt; a new registration's attempt is locked as it is created, and a new
+registration whose fresh id would not sort after its subject's attempt refuses
+`registration-lock-order-refused`. Locks hold on this host only
 ([recovery and locks](attempts.md#recovery-and-locks)).
 
 ## Recording decisions
@@ -119,6 +123,8 @@ By action:
 - `authorize-retry`: bases resolve as [retry](#retry-integration-and-capacity)
   describes; comparison subjects verify; a `fix` grant's predecessor equals its subject
   and names real refs; a `continuationId` validates.
+- `revoke-retry`: `grant` names a recorded grant of the same subject in the
+  predecessor's log (`retry-evidence-unavailable` otherwise).
 - `not-integrated`: its proof holds now ([integration](#retry-integration-and-capacity)).
 - `map-integration`: the landing subject verifies and, with the mapping added, the
   observation is `confirmed-mapping` without issues.
@@ -184,14 +190,17 @@ attempt is touched, counts toward review until judged, and its lineage supports
 `capture-artifact` freezes a new Git subject from a workspace for an ended attempt of
 the task, for example one whose capture failed or whose output was committed later. It
 shares registration's request, expectation, claim, workspace and repository checks.
-`startCommit` and `reviewBase` must equal what the attempt recorded (its subject, its
-`workspace` event, its `created` event); where it recorded none, `reviewBase` must be
-an ancestor of `startCommit`, and `startCommit` of the workspace's `HEAD`.
+`startCommit` and `reviewBase` must equal whatever the attempt recorded (its subject,
+its `workspace` event, its `created` event). Every call, a replay included, then checks
+that both are commits, that `reviewBase` is an ancestor of `startCommit`, and that
+`startCommit` is an ancestor of the workspace's `HEAD` (`capture-base-mismatch`; an
+unreadable ancestry is `frozen-evidence-unavailable`).
 
 Band captures as `band run` does (an `artifact` event, a new manifest, retained refs),
 verifies the result and appends `artifact-captured`; a capture failure is
-`artifact-unavailable`. Replaying an operation id already captured on that attempt
-returns its subject; a different input under it conflicts. The new subject becomes the
+`artifact-unavailable`. Capture is local only: it writes no source note and no
+attachment. Replaying an operation id already captured on that attempt, after those
+checks pass, returns its subject; a different input under it conflicts. The new subject becomes the
 attempt's current subject: pending, with no review, acceptance or fix lineage of its
 own. Decisions on the earlier subject stay with it and raise `judgment-stale`.
 
@@ -220,9 +229,10 @@ verified evidence and a known integration state. A Git subject that is `not-obse
 needs exactly one active `not-integrated` whose proof holds: it names the default
 branch, the current observation is `not-observed`, and that branch is checked out
 cleanly at the asserted commit or has since advanced only by linear commits that touch
-nothing but the tracker's `tasks/` directory inside the code repository. Every touched,
-unsuperseded, pending or conflicting candidate must appear in the grant's
-`comparisonSubjects`, and each one listed must still be pending. Positive integration
+nothing but the tracker's `tasks/` directory inside the code repository. Every
+unsuperseded candidate whose `touched` is true or `"unknown"` and whose judgment is
+pending or conflicting must appear in the grant's `comparisonSubjects`, and each one
+listed must still be such a candidate. Positive integration
 needs a `continue-after-integration` that names a new request and the
 `observationDigest` of every positively integrated subject and credited fix, and a
 grant carrying its `continuationId`. A revert leaves reachability, so the landing stays
@@ -299,25 +309,30 @@ the same unknown subject. Each read verifies the restoration again.
 (except `accepted-awaiting-integration`, and `note-history-unknown` with no attempts)
 or the store is unreadable; 2 for bad arguments. An accepted, unintegrated attempt
 exits 0 with its slot still held. `record` and `repair` exit 0 on a commit or exact
-replay; 1 when evidence or I/O is unavailable (`source-unavailable`,
+replay; 1 when evidence or I/O is unavailable (a missing, unreadable or symbolic-link
+record file, `source-unavailable`,
 `attempt-store-unreadable`, `request-input-unreadable`, `attempt-evidence-unavailable`,
 `artifact-unavailable`, `frozen-evidence-unavailable`, `retry-evidence-unavailable`,
 `comparison-evidence-unavailable`, `integration-unavailable`,
 `external-observation-unavailable`, `registration-source-evidence-unavailable`,
 `registration-note-unconfirmed`, `publication-incomplete`, `resolution-write-unavailable`,
 `publication-repair-unavailable`, `resolve-input-unavailable`); and 2 otherwise. A
-failure prints `{issues: [{check, attempt}]}`. An unreadable policy, or a tasks that
+failure prints `{issues: [{check, attempt}]}`; `attempt` is null when no canonical
+attempt applies, and argument and input failures and `publication-repair-unavailable`
+print only `check`. An unreadable policy, or a tasks that
 rejects `--no-fetch`, prints `band: <message>` on stderr and exits 1.
 
 | Stage | Checks |
 | --- | --- |
-| Arguments and input | `resolve-input-invalid` (command, target, URL, file type, size, UTF-8, JSON), `resolve-source-invalid`, `decision-invalid`, `observation-input-invalid`, `workspace-locator-invalid`, `source-unsupported` |
+| Arguments and input | `resolve-input-invalid` (command, target, URL, non-regular file, size, UTF-8, JSON), `resolve-source-invalid`, `decision-invalid`, `observation-input-invalid`, `workspace-locator-invalid`, `source-unsupported` |
 | Locks | `item-locked`, `attempt-locked`, `historical-lock-set-changed`, `registration-lock-order-refused` |
 | Publication | `resolution-invalid` (stale expectations, inactive `replaces`, id collisions, unverified notes), `decision-conflict`, `publication-intent-conflict`, `publication-intent-invalid`, `publication-invalid`, `publication-unconfirmed`, `retry-publication-unconfirmed` |
 | Recording | `unfinished-attempt`, `request-mismatch`, `retry-request-unbound`, `disposition-invalid`, `disposition-incomplete`, `disposition-evidence-required`, `waiver-authority-required`, `review-evidence-invalid`, `retry-unsupported`, `supersession-invalid`, `fix-lineage-invalid`, `fix-evidence-invalid`, `continuation-invalid`, `reconciliation-invalid`, `unavailable-boundary-incomplete`, `restoration-unverified`, `integration-mapping-invalid`, `no-integration-invalid`, `reconciliation-stale`, and the retry [base checks](attempts.md#failures) |
 | Observations | `observation-unsupported`, `registration-operation-conflict`, `capture-operation-conflict`, `source-expectations-stale`, `source-changed`, `workspace-ownership-uncertain`, `workspace-repository-mismatch`, `fix-tree-mismatch`, `fix-base-mismatch`, `capture-base-mismatch` |
 | Read issues | `source-changed`, `stray-attempt-branch`, `subject-unavailable`, `subject-invalid`, `subject-conflict`, `subject-source-mismatch`, `judgment-conflict`, `judgment-stale`, `attempt-evidence-torn`, `attempt-source-unknown`, `evidence-unavailable`, `review-evidence-invalid`, `checks-evidence-invalid`, `retry-evidence-invalid`, `note-history-unknown` |
-| Retry admission | `unfinished-attempt`, `workspace-effects-unknown`, `attempt-effects-unknown`, `frozen-evidence-unavailable`, `integration-unavailable`, `no-integration-required`, `retry-request-unbound`, `review-capacity`, `review-capacity-unknown`, `retry-authorization-required`, `prior-request-unresolved`, `integration-observed`; per grant `retry-binding-mismatch`, `retry-request-changed`, `retry-constraints-unavailable`, `retry-constraints-changed`, the policy's retry checks, `retry-consumed`, `retry-revoked`, `retry-comparison-stale`, `continuation-invalid`; on selection `retry-selection-required`, `retry-selection-unknown` |
+| Retry admission | `unfinished-attempt`, `workspace-effects-unknown`, `attempt-effects-unknown`, `frozen-evidence-unavailable`, `integration-unavailable`, `no-integration-required`, `retry-request-unbound`, `review-capacity`, `review-capacity-unknown`, `retry-authorization-required`, `prior-request-unresolved`, `integration-observed` |
+| Retry admission, per grant | `retry-action-invalid`, `retry-binding-mismatch`, `retry-request-changed`, `retry-constraints-unavailable`, `retry-constraints-changed`, the policy's retry checks, `retry-publication-unconfirmed`, `retry-consumed`, `retry-revoked`, `prior-request-unresolved`, `retry-comparison-stale`, `integration-observed`, `continuation-invalid` |
+| Retry selection | `retry-selection-required`, `retry-selection-unknown` |
 
 Known gaps: locks and the review count are this host's, so other hosts' attempts are
 seen only through the source; authority is asserted, not authenticated; `external`

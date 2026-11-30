@@ -4,14 +4,15 @@ Type: guide, data model; document types 1. This covers granting a worker or revi
 no-secret model on a loopback Ollama: the route, the policy entries, the qualification
 file (`schema` 1, the only accepted version), the checks before and after each session,
 usage and charges, the worker's stream diagnostics, and the supervised proof driver's
-commands and card (`schema` 1). [Policy and grants](policy.md) owns the loader rules for
-`credential = { mode = "none" }`, `local` and loopback providers; [attempts](attempts.md)
-the protocol these checks sit in; the [attempt record](attempt-record.md) the `local`
-snapshots and every event field. A local worker does not make an attempt local-only:
-the reviewer must be of another family and may be hosted and billed. A document kind is
-the exception: it admits only no-secret local models, as worker and as reviewer
-([proposals](proposals.md#kind-and-grant)). Nothing here grants
-unattended execution, a persistent service or spending authority.
+commands and card (`schema` 1); the `assistantUpdates` summary, the driver's JSON result
+and `cleanup`'s output are currently unversioned. [Policy and grants](policy.md) owns
+the loader rules for `credential = { mode = "none" }`, `local` and loopback providers;
+[attempts](attempts.md) the protocol these checks sit in; the [attempt
+record](attempt-record.md) the `local` snapshots and every event field. A local worker
+does not make an attempt local-only: the reviewer must be of another family and may be
+hosted and billed. A document kind is the exception: it admits only no-secret local
+models, as worker and as reviewer ([proposals](proposals.md#kind-and-grant)). Nothing
+here grants unattended execution, a persistent service or spending authority.
 
 ## Route and policy
 
@@ -36,8 +37,9 @@ sha256 = "<hex>"
 The provider definition (the file `[sources.tasks.providers.ollama]` pins, for example
 under `$XDG_CONFIG_HOME/band/providers/`, written in the policy as an absolute or `~/`
 path) uses `apiKey = "ollama"` (pi's placeholder bearer; the server checks none), a
-`baseUrl` of `http://127.0.0.1:<port>/v1` or `http://[::1]:<port>/v1` matched as written
-(`localhost` is refused), zero prices and explicit `contextWindow` and `maxTokens`;
+`baseUrl` of `http://127.0.0.1:<port>/v1` or `http://[::1]:<port>/v1` (a final slash
+allowed) matched as written (`localhost` is refused), zero prices and explicit
+`contextWindow` and `maxTokens`;
 [providers](policy.md#providers) lists every rule. The output cap is the definition's
 `maxTokens`: a kind has no per-response output field. The proof driver writes this
 definition, with `id`, `contextWindow` and `maxTokens` from its card's `tuple`:
@@ -59,10 +61,13 @@ definition, with `id`, `contextWindow` and `maxTokens` from its card's `tuple`:
 ## Qualification
 
 A reviewed JSON assertion with hashed evidence, not an authenticated claim about a
-server. `readQualification` (`src/local.ts`) refuses a file over 1 MiB or not matching
-the policy's digest, unknown or missing fields at any level, and an evidence file over
-32 MiB, absolute, containing `..`, resolving outside the qualification's directory, not
-a regular file (a FIFO without blocking), the qualification itself, or hashing otherwise.
+server. The proof driver's native suite writes one with its evidence (the run's
+`evidence/direct/` or `evidence/relay/`); it serves only once reviewed and pinned.
+`readQualification` (`src/local.ts`) refuses a file over 1 MiB, not matching the
+policy's digest, a symlink or not a regular file, unknown or missing fields at any
+level, and an evidence file over 32 MiB, absolute, containing `..`, resolving outside
+the qualification's directory, not a regular file (a FIFO without blocking), the
+qualification itself, or hashing otherwise.
 
 | Field | Meaning and allowed values |
 | --- | --- |
@@ -124,7 +129,8 @@ becomes the stop `limit:output`; any `aborted` or `error` turn, even one pi retr
 makes the session `errored`; a stop already decided (a cancel, a ceiling) stands. Band
 meters pi's cumulative `tokens.total`; under the qualified accounting
 (`promptIncludesCache`, `input` plus `cacheRead` is the whole prompt) a cached prompt
-counts again on every response.
+counts again on every response. The report labels totals complete, a lower bound or
+no prompt sent; an older event without `usageComplete` gets no completeness claim.
 
 When a local role's observations held before and after its session, the report states
 `local model API charges: zero`, which excludes electricity and hardware and does not
@@ -142,9 +148,14 @@ transition, or listener removal), `haltedAt` (the first effective halt, or null)
 session) and `afterHalt` (halt cleanup). Each phase has `count`, `firstAt` and `lastAt`
 for `start`, `nonemptyText`, `textOther`, `thinking`, `toolcall`, `other`, `turnStart`,
 `assistantMessageStart`, `assistantMessageEnd` and `turnEnd`; message starts and ends
-count only for the assistant role. Null means no prompt was sent; an absent field is
-unknown, not zero. The report shows both phases, including zeros, and marks a malformed
-summary unreadable. The receipts establish neither prefill completion nor decoded text.
+count only for the assistant role. A halt is effective only when it decides the stop (a
+stop already decided, or a wall stop after the session settled, is not); it sets
+`haltedAt` and ends `active` at that instant. `active` counts only after the prompt and
+before any stop or settlement, `afterHalt` only after an effective halt; events after
+the session settled on its own count in neither. Null means no prompt was sent; an
+absent field is unknown, not zero. The report shows both phases, including zeros, and
+marks a malformed summary unreadable. The receipts establish neither prefill completion
+nor decoded text.
 
 ## Proof driver
 
@@ -162,11 +173,15 @@ node scripts/local-attempt.ts cleanup --card <card.json>
 - `rehearse` takes a `rehearsal` card and no approval reference and runs against the
   synthetic fixture (no inference). `run` takes a `live` card and `--approval-ref` naming
   recorded host-use and spending authority, logged first; it starts an isolated Ollama
-  and calls the card's hosted reviewer. Each writes one run directory, prints a JSON
-  result (`mode`, `outcome` `passed`, `failed` or `inconclusive`, `attemptIds`,
-  `reportFile`, `manifestFile`, `cleanup`) and exits 0 only when the run passed and
-  cleanup left nothing; usage errors exit 2. SIGINT or SIGTERM aborts and cleans up. A
-  failed or inconclusive run is no permission to retry: a live run needs a new card.
+  and calls the card's hosted reviewer only for a case whose worker settles and passes
+  its checks. Each writes one run directory, prints a JSON result (`mode`, `outcome`
+  `passed`, `failed` or `inconclusive`, `attemptIds`, `reportFile`, `manifestFile`,
+  `cleanup`) and exits 0 only when the run passed and
+  cleanup left nothing. `inconclusive` means a stop case observed no generation before
+  its stop (or the wall stop's generation was not active at the deadline), so the stop
+  proved nothing. Usage errors and a card of the other mode exit 2; an unreadable or
+  invalid card exits 1. SIGINT or SIGTERM aborts and cleans up. A failed or
+  inconclusive run is no permission to retry: a live run needs a new card.
 - `cleanup` stops what runs under the card's `workDir` and mode left when their own
   cleanup recorded no success (a driver killed with SIGKILL): units by name, recorded
   band attempt units, and pids only while their start time matches; units only when the
@@ -200,7 +215,7 @@ repository's real-Pi integration test uses fixture instructions and configuratio
 | `binaries` | pins `band`, `tasks`, `pi` (adds `installRoot`, `version` `x.y.z`), `ollama` (live; null in rehearsal) |
 | `sourceHome`, `sourceConfigHome` | absolute; the global instructions, harness-facts and reviewer-effort executables, and tasks registry are provisioned from them |
 | `ports` | distinct positive `direct` and `relay` ports |
-| `kind` | pin of a kind named `local-smoke`, model `ollama/<tuple.model>`, thinking `off`, tools exactly `read`, `write`, `bash`, all three context layers, no worker dollar budget, no `review.models`, budgets equal to `worker`; copied to `kinds/local-smoke.toml` and removed by the run's own cleanup (not by the `cleanup` command) |
+| `kind` | pin of a kind named `local-smoke`, model `ollama/<tuple.model>`, thinking `off`, tools exactly `read`, `write`, `bash`, all three context layers, no worker dollar budget, no `review.models`, budgets equal to `worker`; copied to `<bandRoot>/kinds/local-smoke.toml` and removed by the run's own cleanup (not by the `cleanup` command) |
 | `tuple` | `model`, `contextWindow`, `maxTokens`, `gpu` exactly `{ minLayers: 18, totalLayers: 37 }`, `sampler` exactly `{ temperature: 1, topP: 1, topK: 20 }`, `server` (as the qualification's), `modelStore` `{ dir, manifestSha256 }` (live; null in rehearsal) |
 | `worker` | `tokens` equal to ceil(1.25 × 24 × (`contextWindow` − 4096)), `wallSeconds`, `checksWallSeconds` |
 | `reviewer` | `id`, `family`, `credential` `{ env, file }` (live; null in rehearsal), `budget` exactly `{ usd: 0.25, tokens: 100000, wallSeconds: 900 }`, `provider` pin or null |

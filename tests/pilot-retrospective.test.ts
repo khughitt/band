@@ -28,7 +28,7 @@ const ANNOTATION = records("docs/reports/cheap-model-pilot/round-1-severity-retr
 const REPORT = records("docs/reports/2026-10-18-cheap-model-pilot-round-1-severity-retrospective.md");
 unavailable ??= recordsUnavailable(REPLAY_DEFINITION);
 const because = unavailable ? ` (${unavailable})` : "";
-// A schema-1 row as the frozen ledger wrote it, for the cases that only need a line to mutate.
+// A synthetic row in the frozen ledger's schema-1 shape, for the cases that only need a line to mutate.
 const LEDGER_LINE = JSON.stringify({
 	pathFormat: "pilot-paths-v1",
 	task: "p0-000001",
@@ -288,6 +288,10 @@ describe("retrospective annotation", () => {
 		const reviewed = ledger.filter((r) => r.review === "judged");
 		expect(reviewed).toHaveLength(26);
 		expect(p2(reviewed)).toBe(6);
+	});
+
+	it("accepts the unmutated schema-1 row, so each rejection below is its one field's", () => {
+		expect(readRound1Ledger(LEDGER_LINE)).toHaveLength(1);
 	});
 
 	it.each([

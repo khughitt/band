@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RecordsUnavailable, bandRecords, recordsPath } from "../src/records.ts";
 import { TASKS_BIN } from "./helpers/tasks-project.ts";
@@ -79,6 +79,15 @@ describe("bandRecords", () => {
 		expect(err).toBeInstanceOf(RecordsUnavailable);
 		expect((err as RecordsUnavailable).reason).toContain("records_unpaired");
 	});
+	it("names a registered project that tasks where reports without a records directory", () => {
+		const f = fixture();
+		const bin = tmpDir("band-records-stub-");
+		writeFileSync(join(bin, "tasks"), `#!/bin/sh\nprintf '%s\\n' '{"project":{"prefix":"zz"}}'\n`);
+		chmodSync(join(bin, "tasks"), 0o755);
+		const err = catchErr(() => bandRecords(f.checkout, { ...f.env, PATH: `${bin}:${f.env.PATH}` }));
+		expect(err).toBeInstanceOf(RecordsUnavailable);
+		expect((err as RecordsUnavailable).reason).toBe(`records_unpaired: ${f.checkout} has no records directory`);
+	});
 	it("names a paired directory that is absent", () => {
 		const f = fixture();
 		const gone = join(f.recordsRoot, "zz");
@@ -120,7 +129,6 @@ describe("recordsPath", () => {
 		const err = catchErr(() => recordsPath(f.checkout, "docs/reports", f.env));
 		expect(err).toBeInstanceOf(RecordsUnavailable);
 		expect((err as RecordsUnavailable).reason).toContain("docs/reports");
-		expect(dirname(f.records)).toBe(f.recordsRoot);
 	});
 });
 

@@ -58,8 +58,8 @@ Band's verdict ([checks and review](attempts.md#checks-and-review)) reads the re
   function; an unknown stored label is an error (`unknown severity <label>`).
 - Blocking means P1 or P2: either keeps the verdict from `passed`. P3 findings are
   listed in the report and change no verdict.
-- Accepting an attempt needs a disposition for every P1 and P2 finding and every
-  verification item, and may defer only P3 ([attempt resolution](attempt-resolution.md)).
+- What accepting an attempt must dispose of and may defer is
+  [attempt resolution](attempt-resolution.md#recording-decisions)'s rule.
 
 ## Findings
 
@@ -101,8 +101,8 @@ establish, kept apart from defects: "no findings" and an open item can hold toge
 
 Band rejects an item that is not an object, has an empty or missing `requirement`, or
 a non-string `evidence`. The `review` event gives each an `unverified-<sha256>`
-reference, built as a finding's is. By the rubric, a requirement cannot be established
-when its proof needs a command the checks did not run, a file in another repository or
+reference, the SHA-256 of the canonical JSON of `{subject, index, unverified}`. By the
+rubric, a requirement cannot be established when its proof needs a command the checks did not run, a file in another repository or
 editor behaviour. A requirement the diff shows missed stays a finding, and one the
 source does not state (a check the reviewer would like) goes in prose. Any item keeps
 the verdict from `passed`.
@@ -118,7 +118,8 @@ file when review starts and places it verbatim in the prompt, after the line
 `band-instructions-sha256:<digest>` (the SHA-256 of the goal and acceptance) and before
 these sections, in order:
 
-1. The project's guide (AGENTS.md), or `(none)`.
+1. The project's guide: AGENTS.md as the attempt's worktree holds it after the worker
+   ran, or `(none)`.
 2. Goal, and Acceptance (`(none stated beyond the goal)` when empty).
 3. Check log (observed by band): its last 20,000 characters.
 4. Status (observed by band): `worker` (`settled` or `stopped: <stop>`), `checks`
