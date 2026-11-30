@@ -73,7 +73,6 @@ describe.skipIf(pi === null)("Pi 1.1.0 snapshot extension on the installed RPC l
 		const credential = { env: "HYPER_API_KEY", file: join(home, "key") };
 		writeFileSync(credential.file, "fixture-only");
 		prepareAgentDir(agent, {
-			globalInstructions: null,
 			credential,
 			provider: writeProviderRef(home, "bandtest", validDefinition()),
 		});

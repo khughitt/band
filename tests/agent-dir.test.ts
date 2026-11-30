@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
 	existsSync,
-	lstatSync,
 	mkdirSync,
 	readFileSync,
 	renameSync,
@@ -24,26 +23,19 @@ import { localDefinition, validDefinition, writeProviderRef } from "./helpers/pr
 import { tmpDir } from "./helpers/tmp.ts";
 
 describe("prepareAgentDir", () => {
-	it("copies the global instructions with their digest and reads the credential into an env var", () => {
-		const src = join(tmpDir(), "AGENTS.md");
-		writeFileSync(src, "# global\n");
+	it("reads the credential into an env var", () => {
 		const key = join(tmpDir(), "key");
 		writeFileSync(key, "secret\n");
 		const dir = join(tmpDir(), "agent");
 		const r = prepareAgentDir(dir, {
-			globalInstructions: src,
 			credential: { env: "ANTHROPIC_API_KEY", file: key },
 			provider: null,
 		});
-		expect(lstatSync(join(dir, "AGENTS.md")).isSymbolicLink()).toBe(false);
-		expect(readFileSync(join(dir, "AGENTS.md"), "utf8")).toBe("# global\n");
-		expect(r.contextFiles[0]).toMatchObject({ path: join(dir, "AGENTS.md"), source: "copied" });
 		expect(r.credentialEnv).toEqual({ ANTHROPIC_API_KEY: "secret" });
 	});
 	it("refuses a missing credential file", () => {
 		expect(() =>
 			prepareAgentDir(join(tmpDir(), "a"), {
-				globalInstructions: null,
 				credential: { env: "K", file: "/nonexistent" },
 				provider: null,
 			}),
@@ -59,7 +51,7 @@ describe("no secret file is opened", () => {
 		const def = localDefinition();
 		const ref = writeProviderRef(tmpDir(), "ollama", def);
 		const dir = join(tmpDir(), "agent");
-		const r = prepareAgentDir(dir, { globalInstructions: null, credential: { mode: "none" }, provider: ref });
+		const r = prepareAgentDir(dir, { credential: { mode: "none" }, provider: ref });
 		expect(r.credentialEnv).toEqual({});
 		expect(JSON.parse(readFileSync(join(dir, "models.json"), "utf8"))).toEqual({ providers: { ollama: def } });
 		expect(readFileSync(join(dir, "auth.json"), "utf8")).toBe("{}");
@@ -84,7 +76,7 @@ describe("provider configuration", () => {
 	};
 	const prepare = (provider: Parameters<typeof prepareAgentDir>[1]["provider"]) => {
 		const dir = join(fresh(), "agent");
-		return { dir, ...prepareAgentDir(dir, { globalInstructions: null, credential: credential(), provider }) };
+		return { dir, ...prepareAgentDir(dir, { credential: credential(), provider }) };
 	};
 	const mode = (path: string) => statSync(path).mode & 0o777;
 
@@ -110,9 +102,7 @@ describe("provider configuration", () => {
 		const ref = writeProviderRef(fresh(), "hyper", validDefinition());
 		writeFileSync(ref.file, JSON.stringify({ ...validDefinition(), baseUrl: "https://other.example/v1" }));
 		const dir = join(fresh(), "agent");
-		expect(() => prepareAgentDir(dir, { globalInstructions: null, credential: credential(), provider: ref })).toThrow(
-			/does not match/,
-		);
+		expect(() => prepareAgentDir(dir, { credential: credential(), provider: ref })).toThrow(/does not match/);
 		expect(existsSync(join(dir, "models.json"))).toBe(false);
 	});
 
@@ -120,9 +110,7 @@ describe("provider configuration", () => {
 		const dir = join(fresh(), "agent");
 		mkdirSync(dir);
 		writeFileSync(join(dir, "models.json"), '{"providers":{}}');
-		expect(() => prepareAgentDir(dir, { globalInstructions: null, credential: credential(), provider: null })).toThrow(
-			/EEXIST/,
-		);
+		expect(() => prepareAgentDir(dir, { credential: credential(), provider: null })).toThrow(/EEXIST/);
 	});
 
 	describe("providerConfigChanges", () => {
@@ -309,9 +297,9 @@ describe("credential environment boundary", () => {
 	])("rejects %s before credential reads or instruction/agent writes", (env) => {
 		const dir = join(tmpDir(), "agent");
 		const missing = join(tmpDir(), "never-read");
-		expect(() =>
-			prepareAgentDir(dir, { globalInstructions: missing, credential: { env, file: missing }, provider: null }),
-		).toThrow(`credential environment may not use ${env}`);
+		expect(() => prepareAgentDir(dir, { credential: { env, file: missing }, provider: null })).toThrow(
+			`credential environment may not use ${env}`,
+		);
 		expect(existsSync(dir)).toBe(false);
 	});
 });

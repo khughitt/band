@@ -206,6 +206,9 @@ session's `models.json`. The loader rejects it unless all of these hold:
   `thinkingLevelMap` (keys `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`),
   `cost` (required `input`, `output`, `cacheRead`, `cacheWrite`, finite and non-negative)
   and `compat`. `compat` keys and values are limited to those `src/provider.ts` lists.
+  A `mode = "none"` model can also set `samplingParams` with `temperature` from 0 to 2
+  and `top_p` from 0 to 1. Both values must be finite numbers. These are the only allowed
+  sampling keys because Pi copies them directly into the request body.
 
 A model on a built-in provider gets an empty `providers` table. A worker or reviewer on any
 other provider without a grant is refused at load, at its `id` field. That includes

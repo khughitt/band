@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { readRequest } from "../src/adapters/tasks/snapshot.ts";
 import { plainSpawner } from "../src/scopes.ts";
+import { fixtureLore } from "./helpers/lore.ts";
 import { setReviewCap } from "./helpers/run.ts";
 import { events, clean, handback, hello, run, setup } from "./helpers/run.ts";
 import { TASKS_BIN, addTask, externalPlan, makeProject, resetProvider } from "./helpers/tasks-project.ts";
@@ -88,6 +89,77 @@ describe("bandRun", () => {
 		expect(review?.findingRefs).toEqual([expect.stringMatching(/^finding-[a-f0-9]{64}$/)]);
 		expect(review?.unverifiedRefs).toEqual([expect.stringMatching(/^unverified-[a-f0-9]{64}$/)]);
 		expect(review?.subject).toMatchObject({ kind: "git", repository: "tst" });
+	});
+
+	it("publishes the live selection and its read-back identity before a change worker starts", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "Add hello.txt");
+		const { deps, policyPath } = setup(p, hello);
+		const r = await run(id, policyPath, deps);
+		const ev = events(deps, r.attemptId);
+		const publication = ev.findIndex((e) => e.type === "worker-context");
+		expect(
+			publication,
+			JSON.stringify(ev.find((e) => e.type === "worker-context-failed") ?? r.detail),
+		).toBeGreaterThanOrEqual(0);
+		expect(publication).toBeLessThan(ev.findIndex((e) => e.type === "runtime-started"));
+		const dir = join(deps.attemptsRoot, r.attemptId as string);
+		const bytes = readFileSync(join(dir, "worker-context.json"));
+		expect(ev[publication]).toMatchObject({
+			path: "worker-context.json",
+			sha256: createHash("sha256").update(bytes).digest("hex"),
+		});
+		expect(JSON.parse(bytes.toString())).toMatchObject({
+			mode: "live",
+			context: {
+				schema: 1,
+				facts: {
+					"actor.harness": { value: "pi" },
+					"actor.role": { value: "worker" },
+					"actor.interactive": { value: false },
+					"actor.model": { value: "openrouter/fake-worker" },
+					"target.project": { value: p.prefix },
+					moment: { value: "launch" },
+				},
+			},
+			delivery: {
+				path: "agent/AGENTS.md",
+				bytes: Buffer.byteLength("# global\n"),
+				sha256: "ae6a82886dab755fb121a42ddc90e134fd15a2bda3418dec6639eb49478ebf53",
+			},
+		});
+	});
+
+	it("keeps a selector refusal and parks the claim before either actor starts", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "Add hello.txt");
+		const { deps, policyPath } = setup(p, hello);
+		deps.loreSource = fixtureLore(p.env, deps.globalInstructions as string, "shadow");
+		const r = await run(id, policyPath, deps);
+		expect(r, r.detail).toMatchObject({ ended: "workspace-failed", exitCode: 3 });
+		const ev = events(deps, r.attemptId);
+		expect(ev.find((e) => e.type === "worker-context-failed")?.detail).toMatch(/live and replayable/);
+		expect(
+			ev.some((e) => ["worker-context", "runtime-started", "review-started", "runtime-context"].includes(e.type)),
+		).toBe(false);
+		expect((await p.tasks.showNoFetch(id)).park?.next_step).toMatch(/repair global context selection/);
+		const attempt = join(deps.attemptsRoot, r.attemptId as string);
+		expect(existsSync(join(attempt, "agent", "AGENTS.md"))).toBe(false);
+	});
+
+	it("releases the claim when Lore resolution fails while setting up the profiled worker", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "Add hello.txt");
+		const { deps, policyPath } = setup(p, hello);
+		deps.profile = async () => {
+			throw new Error("tasks resolve lore: unregistered");
+		};
+		const r = await run(id, policyPath, deps);
+		expect(r, r.detail).toMatchObject({ ended: "workspace-failed", exitCode: 3 });
+		const ev = events(deps, r.attemptId);
+		expect(ev.find((e) => e.type === "worker-context-failed")?.detail).toMatch(/unregistered/);
+		expect(ev.some((e) => ["runtime-started", "review-started"].includes(e.type))).toBe(false);
+		expect((await p.tasks.showNoFetch(id)).park?.next_step).toContain("repair worker profile");
 	});
 
 	it("records loaded context from the first persisted system message after the worker stops", async () => {

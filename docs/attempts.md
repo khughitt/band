@@ -368,8 +368,15 @@ Band notes the task (`band: attempt <id> started — kind <kind>, worker <model>
 worktree .worktrees/band-<short>`), digests the watched user files (`user-files`: git
 and tasks configuration, the policy, `~/.pi/agent`) and enters `working`.
 
-- `<attempt>/agent` holds the global instructions' copy (kind `global`), a `models.json`
-  with only the granted provider and an empty `auth.json`, both read-only.
+- For a change kind requesting `global`, Band declares the actual worker grant, brief
+  boundaries, supported Pi capabilities and worktree facts to the registered Lore
+  launcher. It verifies the live selection record, revision and configured full
+  source, then writes and reads back `<attempt>/agent/AGENTS.md`. It seals the record
+  in `worker-context.json` and appends `worker-context` before starting Pi. A selection
+  or publication failure parks the claim and starts neither actor. The worktree and
+  diagnostic evidence remain available. The project guide loads through Pi.
+- `<attempt>/agent` also holds a `models.json` with only the granted provider and an
+  empty `auth.json`, both read-only.
 - The brief: an instruction digest, title and body as the goal, the `Done:` line as
   acceptance, worktree, branch, gate (`just gate`), the profile (`lore profile session`,
   run by the launcher `tasks resolve lore --json` locates) when the kind asks for
@@ -387,7 +394,11 @@ and tasks configuration, the policy, `~/.pi/agent`) and enters `working`.
   `limit:output`, `usage-unavailable`, `cancelled`, or `errored`, also for a settled
   session whose scope failed), usage, `usageComplete`, exit, local `before`/`after`,
   commits, status, and the provider configuration after the session with its changes.
-  `runtime-context` records the context pi persisted.
+  `runtime-context` records the context Pi persisted in its first system message.
+  The offline comparison harness also checks later section patches against the
+  delivered global file and independent project guide, and reconciles the two Pi
+  transcripts' input, cache and output counts against each role's terminal stats.
+  An absent or mismatched receipt leaves the comparison arm unusable.
 
 ## Checks and review
 

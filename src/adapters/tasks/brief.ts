@@ -37,6 +37,15 @@ export function instructionMarker(goal: string, acceptance: string[]): string {
 	return `band-instructions-sha256:${digest}`;
 }
 
+export const workerBoundaries = {
+	integrate: "Never push or merge.",
+	worktree: "Never create or remove worktrees.",
+	records: "Run only read-only `tasks` commands; never change a task.",
+	feedbackAndTrials: "Never file feedback or run `trial-arm`.",
+	lifecycle:
+		"Only band manages the attempt's lifecycle: claiming, parking or noting tasks; creating or removing worktrees; filing feedback; trials; asking the user or running review rounds; pushing, merging and integrating. These lifecycle restrictions take precedence over conflicting interactive instructions. The global instructions, profile and project guide otherwise apply as written.",
+} as const;
+
 /** What the worker is told (docs/attempts.md#worker-session). The task text is inserted verbatim; nothing here is a shell string. */
 export function workerBrief(i: {
 	taskId: string;
@@ -69,12 +78,12 @@ export function workerBrief(i: {
 		"- Commit your change on this branch using the convention your instructions specify, with no AI attribution of any kind.",
 		`- The project's gate is \`${i.gate}\`; run its focused tests while you work.`,
 		"- When you are done, stop with a short summary of what you changed and anything left open.",
-		"- Never push or merge.",
-		"- Never create or remove worktrees.",
-		"- Run only read-only `tasks` commands; never change a task.",
-		"- Never file feedback or run `trial-arm`.",
+		`- ${workerBoundaries.integrate}`,
+		`- ${workerBoundaries.worktree}`,
+		`- ${workerBoundaries.records}`,
+		`- ${workerBoundaries.feedbackAndTrials}`,
 		"",
-		"Only band manages the attempt's lifecycle: claiming, parking or noting tasks; creating or removing worktrees; filing feedback; trials; asking the user or running review rounds; pushing, merging and integrating. These lifecycle restrictions take precedence over conflicting interactive instructions. The global instructions, profile and project guide otherwise apply as written.",
+		workerBoundaries.lifecycle,
 		...(i.fix
 			? [
 					"",

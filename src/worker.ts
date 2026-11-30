@@ -1,10 +1,17 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { observeProviderConfig, prepareAgentDir, providerConfigChanges, sessionContext } from "./agent-dir.ts";
+import {
+	type ContextFile,
+	observeProviderConfig,
+	prepareAgentDir,
+	providerConfigChanges,
+	sessionContext,
+} from "./agent-dir.ts";
 import { type Attempt, setState } from "./attempts.ts";
 import type { Grant } from "./grant.ts";
 import { type LocalCheck, type SelectedModel, isLocal, observeLocal } from "./local.ts";
 import {
+	type PiEvent,
 	PiSession,
 	type SessionResult,
 	dollarStopArmed,
@@ -51,16 +58,16 @@ export async function runWorker(i: {
 	brief: string;
 	env: Record<string, string>;
 	extraArgs: string[];
-	globalInstructions: string | null;
+	contextFiles: ContextFile[];
 	userFiles: string[];
 	revision?: RevisionWorkerOptions;
+	observeEvent?: (event: PiEvent) => void;
 	/** Appended to runtime-ended: commits and status for a change, nothing for a document. */
 	endedFields: () => Promise<Record<string, unknown>>;
 }): Promise<WorkerOutcome> {
 	const a = i.attempt;
 	const agentDir = i.revision?.agentDir ?? join(a.dir, "agent");
 	const agent = prepareAgentDir(agentDir, {
-		globalInstructions: i.globalInstructions,
 		credential: i.grant.worker.credential,
 		provider: i.grant.worker.provider,
 	});
@@ -110,6 +117,7 @@ export async function runWorker(i: {
 		});
 	const running = i.revision ? i.revision.admitAndSpawn(startScope) : startScope();
 	const s = PiSession.attach(running);
+	if (i.observeEvent) s.onEvent(i.observeEvent);
 	const stateResult = await raceDeadline(s.state(), i.graceMs);
 	const state = stateResult.kind === "value" ? stateResult.value : null;
 	const selected = state?.data?.model;
@@ -146,7 +154,7 @@ export async function runWorker(i: {
 		sessionId: observedSessionId,
 		sessionFile: state?.data?.sessionFile ?? null,
 		usdEnforced: pricing,
-		contextFiles: agent.contextFiles,
+		contextFiles: i.contextFiles,
 		providerConfig: agent.providerConfig,
 		...revFields,
 	});

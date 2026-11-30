@@ -60,6 +60,7 @@ import type { FactEntry } from "./facts.ts";
 import { type Grant, type Overrides, computeGrant, computeRetryGrant, kindDigest } from "./grant.ts";
 import { shortId } from "./ids.ts";
 import type { LockHandle } from "./lock.ts";
+import { type LoreSource, type SelectionPin, resolveLore, selectWorkerInstructions } from "./lore.ts";
 import { preflight } from "./preflight.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
@@ -86,6 +87,7 @@ import { lookupReviewerEffort } from "./reviewer-effort/index.ts";
 import { publishRevisionQuestion } from "./revision/index.ts";
 import { projectRounds } from "./revision/projection/index.ts";
 import {
+	type PiEvent,
 	REVIEW_TOOLS,
 	type SessionStop,
 	type Verified,
@@ -99,6 +101,7 @@ import { reviewCapacity } from "./sweep.ts";
 import { type Run, type TaskDetail, type TaskShow, TasksCli, prefixOf, readyFilter, runCommand } from "./tasks-cli.ts";
 import { digestFiles, watchedFiles } from "./userfiles.ts";
 import { type Verdict, decideVerdict } from "./verdict.ts";
+import { publishWorkerInstructions, workerContext } from "./worker-context.ts";
 import { runWorker } from "./worker.ts";
 
 export interface RunDeps {
@@ -112,6 +115,9 @@ export interface RunDeps {
 	graceMs: number;
 	profile: (root: string) => Promise<string | null>;
 	globalInstructions: string | null;
+	loreSource?: LoreSource;
+	comparison?: { taskId: string; arm: "full" | "selected"; pin: SelectionPin };
+	observeWorkerEvent?: (event: PiEvent) => void;
 	trialsDir: string | null;
 	bandRoot: string;
 	reviewVerification?: VerifyDeps;
@@ -1418,7 +1424,22 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 		text: startNote(a.id, c.kind.name, c.grant.worker.id, shortId(a.id)),
 	});
 
-	const profile = c.kind.context.includes("profile") ? await d.profile(c.root) : null;
+	const contextFailed = (phase: "worker profile" | "global context selection", error: unknown) => {
+		const detail = messageOf(error);
+		a.log.append("worker-context-failed", { phase, detail });
+		return report("workspace-failed", 3, null, workspaceFailedNote(a.id, phase, detail), {
+			next: `repair ${phase} for band attempt ${a.id}`,
+			reason: o.signal.aborted ? "session" : "environment",
+		});
+	};
+	let profile: string | null = null;
+	if (c.kind.context.includes("profile")) {
+		try {
+			profile = await d.profile(c.root);
+		} catch (error) {
+			return contextFailed("worker profile", error);
+		}
+	}
 	const { goal, acceptance } = goalAndAcceptance(c.show.task);
 	const brief = workerBrief({
 		taskId: o.taskId,
@@ -1430,6 +1451,39 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 		profile,
 		fix: c.fix,
 	});
+	const contextFiles: import("./agent-dir.ts").ContextFile[] = [];
+	if (c.kind.context.includes("global")) {
+		try {
+			if (!d.globalInstructions) throw new Error("no global instructions source");
+			if (d.comparison && d.comparison.taskId !== o.taskId) throw new Error("comparison slot is for a different task");
+			const env = bandEnv(d.env);
+			const declaration = await workerContext({
+				root: ws.path,
+				project: prefixOf(o.taskId),
+				model: c.grant.worker.id,
+				pi: d.pi,
+				piVersion: c.piVersion,
+				tools: c.grant.tools,
+				tasksBin: d.tasksBin,
+				run: runCommand(env, o.signal),
+				readFact: d.readFact,
+			});
+			const selection = await selectWorkerInstructions({
+				source: d.loreSource ?? (await resolveLore(d.tasksBin, env, o.signal)),
+				context: declaration,
+				globalPath: d.globalInstructions,
+				dir: a.dir,
+				env,
+				signal: o.signal,
+				comparison: d.comparison,
+			});
+			const { file, ...publication } = publishWorkerInstructions(a.dir, selection, declaration);
+			a.log.append("worker-context", publication);
+			contextFiles.push(file);
+		} catch (error) {
+			return contextFailed("global context selection", error);
+		}
+	}
 	const watched = watchedFiles(d.env);
 	const git = (args: string[]) => c.run("git", ["-C", ws.path, ...args], ws.path).then((r) => r.out);
 	const {
@@ -1448,8 +1502,9 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 		brief,
 		env: c.work,
 		extraArgs: [],
-		globalInstructions: c.kind.context.includes("global") ? d.globalInstructions : null,
+		contextFiles,
 		userFiles: watched,
+		observeEvent: d.observeWorkerEvent,
 		endedFields: async () => ({
 			commits: await git(["log", "--format=%H %s", `${ws.branchPoint}..HEAD`]),
 			status: await git(["status", "--porcelain"]),

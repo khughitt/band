@@ -39,7 +39,7 @@ it.each([1, 2])(
 import { bandRun } from ${JSON.stringify(pathToFileURL(resolve("src/run.ts")).href)};
 import { existsSync, writeFileSync } from "node:fs";
 const input=${JSON.stringify({ taskId: ids[index], kind: "code-xs", policyPath, overrides: { model: "openrouter/fake-worker" } })};
-const d=${JSON.stringify({ env: deps.env, bandRoot: deps.bandRoot, attemptsRoot: deps.attemptsRoot, pi: deps.pi, tasksBin: deps.tasksBin, globalInstructions: deps.globalInstructions, trialsDir: null, graceMs: 500 })};
+const d=${JSON.stringify({ env: deps.env, bandRoot: deps.bandRoot, attemptsRoot: deps.attemptsRoot, pi: deps.pi, tasksBin: deps.tasksBin, globalInstructions: deps.globalInstructions, loreSource: deps.loreSource, trialsDir: null, graceMs: 500 })};
 const result=await bandRun({...input,signal:new AbortController().signal},{...d,stopUnits:async()=>[],readFact:async()=>{
 writeFileSync(${JSON.stringify(marker)},"entered");
 const until=Date.now()+20000;

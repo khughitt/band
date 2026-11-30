@@ -60,7 +60,6 @@ function prepared(provider: ProviderRef | null) {
 	writeFileSync(key, "fake\n");
 	const dir = join(fresh("run"), "agent");
 	const r = prepareAgentDir(dir, {
-		globalInstructions: null,
 		credential: { env: "HYPER_API_KEY", file: key },
 		provider,
 	});

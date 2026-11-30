@@ -218,12 +218,14 @@ sweep, source disposition and the resolution contribution used for release.
 | Event | Fields |
 | --- | --- |
 | `user-files` | `phase` (`before`, `after`), `digests`: watched path → SHA-256 of its bytes (a directory: of its contents), or null when absent |
+| `worker-context` | `path` (`worker-context.json`), `sha256` of the sealed record. Its `declaration` describes the real worker and its `delivery` gives the relative instruction path, SHA-256 and length of the read-back bytes. Historical attempts without this event have unknown selection. |
+| `worker-context-failed` | `phase` and `detail` when the worker profile, selection or publication failed before either actor started. |
 | `runtime-started` | `runtime: "pi-cli-rpc"`, `piVersion`, `model` (pi's selection), `thinkingLevel`, `sessionId`, `sessionFile`, `usdEnforced` (true: dollar stop armed; false: metered only; null: pricing unreadable), `contextFiles` (each `path`, `digest`, `source`), `providerConfig` |
 | `usage` | a usage value after a turn |
 | `runtime-text-delta` | no fields; one per streamed text delta (*diagnostic*) |
 | `runtime-ended` | `stop` ([session stops](attempts.md#worker-session)), `detail`, `usage`, `usageComplete` (true: final totals; false: lower bound; null: never prompted), `assistantStopReason`, `overshoot` (`tokens`, `usd` past a ceiling, or null), `exit`, `local` (`before`, `after`), `commits` (`<sha> <subject>` lines since the start commit), `status` (`git status --porcelain`), `providerConfig` (`after`, `changes`); `assistantUpdates` and `summary` (the worker's final text) are *diagnostic* |
 | `runtime-context` | `sessionFile`, `status` (`recorded`, `no-system-message`, `unavailable`), `files` (each `path`, `digest`, `source: "session"`), `detail` when not recorded |
-| `review-started` | `model`, `usdEnforced`, `thinkingLevel`, `sessionId`, `providerConfig`; a document review adds `subject` and `packet` (below) |
+| `review-started` | `model`, `usdEnforced`, `thinkingLevel`, `sessionId`, `sessionFile`, `providerConfig`; a document review adds `subject` and `packet` (below) |
 
 ## Evidence events
 

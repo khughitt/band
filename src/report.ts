@@ -392,6 +392,8 @@ export function renderReport(
 		| undefined;
 	const runtime = last(events, "runtime-started");
 	const context = last(events, "runtime-context");
+	const selection = last(events, "worker-context");
+	const selectionFailure = last(events, "worker-context-failed");
 	const reviewer = (
 		projected?.ok && projected.selected?.reviewStarted
 			? projected.selected.reviewStarted
@@ -498,6 +500,8 @@ export function renderReport(
 		"## Runtime and context",
 		"",
 		`- runtime: ${runtime ? json({ runtime: runtime.runtime, piVersion: runtime.piVersion, model: runtime.model, thinkingLevel: runtime.thinkingLevel, sessionId: runtime.sessionId, sessionFile: runtime.sessionFile }) : "did not run"}`,
+		...(selection ? [`- worker selection: ${selection.path}, SHA-256 ${selection.sha256}`] : []),
+		...(selectionFailure ? [`- worker selection refused: ${selectionFailure.detail}`] : []),
 		`- copied context files: ${runtime ? json(runtime.contextFiles) : "not recorded"}`,
 		`- context files: ${context?.status === "recorded" ? json(context.files) : `${context?.status ?? "not recorded"}${context?.detail ? `: ${context.detail}` : ""}`}`,
 		document

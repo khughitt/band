@@ -40,6 +40,7 @@ import { readQualification } from "../src/local.ts";
 import { plainSpawner, userManagerAvailable } from "../src/scopes.ts";
 import { TasksCli } from "../src/tasks-cli.ts";
 import { FAKE_PI } from "./helpers/fake-pi.ts";
+import { fixtureLore } from "./helpers/lore.ts";
 import { TASKS_BIN, registerLore } from "./helpers/tasks-project.ts";
 import { isolatedXdg, tmpDir } from "./helpers/tmp.ts";
 
@@ -201,21 +202,29 @@ async function card(o: Options) {
 	const config = join(dir, "config");
 	mkdirSync(join(home, ".pi", "agent"), { recursive: true });
 	mkdirSync(join(home, ".agents", "bin"), { recursive: true });
-	writeFileSync(join(home, ".pi", "agent", "AGENTS.md"), "# global\n");
+	const global = join(home, ".pi", "agent", "AGENTS.md");
+	writeFileSync(global, "# global\n");
 	wrapper(
 		join(home, ".agents", "bin"),
 		"harness-facts",
 		`case "$2" in
 headless-controls) echo '{"fact":"headless-controls","harness":"pi","type":"set","status":"probed","value":["prompt","abort"],"version":"1.1.0"}' ;;
 usage-reported) echo '{"fact":"usage-reported","harness":"pi","type":"set","status":"probed","value":["tokens","cost"],"version":"1.1.0"}' ;;
+*) echo null ;;
 esac`,
 	);
 	wrapper(join(home, ".agents", "bin"), "review-effort", `echo 'fixture effort helper'`);
 	mkdirSync(join(config, "tasks"), { recursive: true });
 	writeFileSync(join(config, "tasks", "projects.toml"), "[projects]\n");
+	const loreEnv = { ...fixtureEnv(dir), XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(dir, "state") };
+	const selector = fixtureLore(loreEnv, global);
 	registerLore(
-		{ ...fixtureEnv(dir), XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(dir, "state") },
-		`[ "$1 $2" = "profile session" ] || exit 64\necho 'profile: fixture'`,
+		loreEnv,
+		`case "$1 $2" in
+"profile session") echo 'profile: fixture' ;;
+"context select") exec '${selector.launcher.replaceAll("'", "'\\''")}' "$@" ;;
+*) exit 64 ;;
+esac`,
 	);
 	const tasks = o.blockTasksInit
 		? wrapper(

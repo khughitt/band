@@ -14,6 +14,7 @@ import { type CodeSubject, type Decision, type RetryConstraints, activeDecisions
 import { type RunDeps, bandRun } from "../../src/run.ts";
 import { plainSpawner } from "../../src/scopes.ts";
 import { FAKE_PI } from "./fake-pi.ts";
+import { fixtureLore } from "./lore.ts";
 import { decisionFixture } from "./resolution.ts";
 import { TASKS_BIN, type TestProject } from "./tasks-project.ts";
 import { tmpDir } from "./tmp.ts";
@@ -169,6 +170,7 @@ FAKE_PI_SCRIPTS = true
 		graceMs: 10_000,
 		profile: async () => "profile: test",
 		globalInstructions,
+		loreSource: fixtureLore(p.env, globalInstructions),
 		trialsDir: null,
 		bandRoot: resolve("."),
 		stopUnits: async () => [],

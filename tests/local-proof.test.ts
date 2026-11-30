@@ -211,6 +211,8 @@ interface Backend {
 	truncated: boolean;
 	redirect: boolean;
 	hold: boolean;
+	delayPilotMs?: number;
+	delayReleaseMs?: number;
 	close(): Promise<void>;
 }
 
@@ -266,23 +268,28 @@ async function backend(): Promise<Backend> {
 				});
 				return;
 			}
-			release();
-			if (parsed.stream) {
-				res.writeHead(200, { "content-type": "text/event-stream" });
-				res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
-			} else {
-				res.writeHead(200, { "content-type": "application/json" });
-				res.end(
-					JSON.stringify({
-						choices: [{ message: { content: "o" }, finish_reason: "length" }],
-						usage: {
-							prompt_tokens: b.prompt,
-							completion_tokens: Math.min(parsed.max_tokens, 1),
-							total_tokens: b.prompt + 1,
-						},
-					}),
-				);
-			}
+			const answer = () => {
+				if (parsed.stream && b.delayReleaseMs) setTimeout(release, b.delayReleaseMs);
+				else release();
+				if (parsed.stream) {
+					res.writeHead(200, { "content-type": "text/event-stream" });
+					res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+				} else {
+					res.writeHead(200, { "content-type": "application/json" });
+					res.end(
+						JSON.stringify({
+							choices: [{ message: { content: "o" }, finish_reason: "length" }],
+							usage: {
+								prompt_tokens: b.prompt,
+								completion_tokens: Math.min(parsed.max_tokens, 1),
+								total_tokens: b.prompt + 1,
+							},
+						}),
+					);
+				}
+			};
+			if (!parsed.stream && b.delayPilotMs) setTimeout(answer, b.delayPilotMs);
+			else answer();
 		});
 	});
 	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -340,7 +347,9 @@ describe("startObservationRelay", () => {
 	afterEach(async () => {
 		for (const close of open.splice(0).reverse()) await close();
 	});
-	async function relay(o: { budgetTokens?: number } = {}) {
+	async function relay(
+		o: Pick<Parameters<typeof startObservationRelay>[0], "beforeOriginal"> & { budgetTokens?: number } = {},
+	) {
 		const b = await backend();
 		open.push(b.close);
 		const evidenceDir = tmpDir();
@@ -355,6 +364,7 @@ describe("startObservationRelay", () => {
 			evidenceDir,
 			serverLog: b.log,
 			signal: ac.signal,
+			beforeOriginal: o.beforeOriginal,
 		});
 		open.push(r.close);
 		return { b, r, evidenceDir };
@@ -390,6 +400,76 @@ describe("startObservationRelay", () => {
 		expect((await post(r.url, completion())).status).toBe(200);
 		expect(b.seen).toHaveLength(3);
 		expect(() => r.armFit()).toThrow(/once/);
+	});
+
+	it("does not refuse a second completion with the optional hold absent", async () => {
+		const { b, r } = await relay();
+		b.delayPilotMs = 200;
+		r.armFit();
+		const first = post(r.url, completion());
+		while (!b.seen.length) await new Promise((resolve) => setTimeout(resolve, 10));
+		try {
+			expect((await post(r.url, completion())).status).toBe(200);
+		} finally {
+			await first;
+		}
+	});
+	it("holds the actual first body and refuses any extra completion until the gate releases", async () => {
+		const wait = Promise.withResolvers<void>();
+		const ready = Promise.withResolvers<void>();
+		const { b, r } = await relay({
+			beforeOriginal: async (fit) => {
+				expect(fit.promptTokens).toBe(1000);
+				expect(fit.maxTokens).toBe(1024);
+				ready.resolve();
+				await wait.promise;
+			},
+		});
+		r.armFit();
+		const body = completion();
+		const first = post(r.url, body);
+		try {
+			await Promise.race([
+				ready.promise,
+				first.then(() => {
+					throw Error("original escaped the pending gate");
+				}),
+			]);
+			expect(b.seen.map((entry) => JSON.parse(entry.body).max_tokens)).toEqual([1]);
+			expect((await post(r.url, body)).status).toBe(409);
+			expect(b.seen).toHaveLength(1);
+		} finally {
+			wait.resolve();
+		}
+		expect((await first).status).toBe(200);
+		expect(b.seen[1]?.body).toBe(body);
+		expect((await post(r.url, completion({ max_tokens: 512 }))).status).toBe(400);
+		expect(b.seen).toHaveLength(2);
+	});
+
+	it("queues a sequential successor while its predecessor's release log is delayed", async () => {
+		const { b, r } = await relay({ beforeOriginal: async () => {} });
+		b.delayReleaseMs = 250;
+		r.armFit();
+		expect((await post(r.url, completion())).status).toBe(200);
+		const next = post(r.url, completion());
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(b.seen).toHaveLength(2);
+		expect((await next).status).toBe(200);
+		await r.drain();
+		expect(b.seen).toHaveLength(3);
+	});
+
+	it("blocks both the original and later completions when the held fit is rejected", async () => {
+		const { b, r } = await relay({
+			beforeOriginal: async () => {
+				throw Error("other arm did not fit");
+			},
+		});
+		r.armFit();
+		expect((await post(r.url, completion())).status).toBe(502);
+		expect((await post(r.url, completion())).status).toBe(502);
+		expect(b.seen.map((entry) => JSON.parse(entry.body).max_tokens)).toEqual([1]);
 	});
 
 	it.each([

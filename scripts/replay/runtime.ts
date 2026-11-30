@@ -610,7 +610,6 @@ export async function executeCall(slot: Slot, deps: ReplayRunDeps): Promise<Call
 		const { reviewer, budget } = reviewerPolicy(deps.policy, deps.corpus, deps.authorization.perCall);
 		const agentDir = join(directory, "agent");
 		const credential = prepareAgentDir(agentDir, {
-			globalInstructions: null,
 			credential: reviewer.credential,
 			provider: reviewer.provider,
 		});

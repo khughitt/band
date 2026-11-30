@@ -303,6 +303,13 @@ const LOOPBACK_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/;
 const LOOPBACK_LISTEN = /^127\.0\.0\.1:([0-9]{1,5})$/;
 const ROUTES = new Set(["POST /v1/chat/completions", "GET /api/version", "POST /api/show", "GET /api/ps"]);
 
+export interface MeasuredFit {
+	originalSha256: string;
+	promptTokens: number;
+	maxTokens: number;
+	contextWindow: number;
+}
+
 interface Forwarded {
 	status: number;
 	headers: Record<string, string>;
@@ -327,7 +334,8 @@ export async function startObservationRelay(i: {
 	signal: AbortSignal;
 	/** The pilot's own one-call bound (local attempt design); defaults to 180 s. */
 	pilotWallMs?: number;
-}): Promise<{ url: string; armFit(): void; close(): Promise<void> }> {
+	beforeOriginal?: (fit: MeasuredFit, signal: AbortSignal) => Promise<void>;
+}): Promise<{ url: string; armFit(): void; drain(): Promise<void>; close(): Promise<void> }> {
 	if (!LOOPBACK_URL.test(i.backend))
 		throw new Error(`relay backend ${i.backend} is not a literal loopback http origin`);
 	const listen = LOOPBACK_LISTEN.exec(i.listen);
@@ -338,9 +346,23 @@ export async function startObservationRelay(i: {
 			join(i.evidenceDir, "relay.jsonl"),
 			`${JSON.stringify({ at: new Date().toISOString(), ...fields })}\n`,
 		);
-	let state: "forwarding" | "armed" | "measured" | "blocked" = "forwarding";
+	let state: "forwarding" | "armed" | "holding" | "measured" | "blocked" = "forwarding";
 	let armedOnce = false;
+	let scoredRequest: Promise<void> | null = null;
+	let scoredRequestQueued = false;
 	const inflight = new Set<() => void>();
+	const pending = new Set<Promise<void>>();
+	const failures: unknown[] = [];
+	const track = (task: Promise<void>) => {
+		pending.add(task);
+		void task.then(
+			() => pending.delete(task),
+			(error) => {
+				failures.push(error);
+				pending.delete(task);
+			},
+		);
+	};
 
 	const forward = (path: string, method: string, body: Buffer, abort: AbortSignal): Promise<Forwarded> =>
 		new Promise((resolve, reject) => {
@@ -487,6 +509,8 @@ export async function startObservationRelay(i: {
 		if (typeof usage?.completion_tokens !== "number" || usage.completion_tokens > 1)
 			return fail("pilot exceeded its one-token output", fields);
 		if (logged.req.released?.truncated !== false) return fail("pilot input was truncated", fields);
+		if (i.beforeOriginal && logged.req.nCtxSlot !== i.contextWindow)
+			return fail(`pilot slot context ${logged.req.nCtxSlot} differs from ${i.contextWindow}`, fields);
 		if (logged.req.promptTokens !== p)
 			return fail(`log prompt count ${logged.req.promptTokens} differs from reported ${p}`, fields);
 		if (p + PI_MARGIN + i.maxTokens > i.contextWindow)
@@ -496,26 +520,67 @@ export async function startObservationRelay(i: {
 			);
 		if ((projected as number) > i.budgetTokens)
 			return fail(`projected ${projected} tokens exceed the granted ${i.budgetTokens}`, fields);
-		state = "measured";
 		writeFileSync(
 			join(i.evidenceDir, "pilot.json"),
 			`${JSON.stringify({ ok: true, fits: true, ...fields }, null, 2)}\n`,
 		);
 		record({ kind: "pilot", ...fields });
+		try {
+			await i.beforeOriginal?.(
+				{
+					originalSha256: fields.originalSha256,
+					promptTokens: p,
+					maxTokens: i.maxTokens,
+					contextWindow: i.contextWindow,
+				},
+				abort,
+			);
+			abort.throwIfAborted();
+		} catch (error) {
+			const detail = error instanceof Error ? error.message : String(error);
+			record({ kind: "fit-hold-refused", detail, originalSha256: fields.originalSha256 });
+			state = "blocked";
+			return refuse(res, 502, `relay did not release the held request: ${detail}`);
+		}
+		state = "measured";
 		return forwardChecked(original, res, abort, "original");
 	};
 
 	/** Forwards a completion's exact bytes and records its log slice, so a later truncation is visible. */
 	const forwardChecked = async (body: Buffer, res: ServerResponse, abort: AbortSignal, kind: string) => {
-		const from = logSize(i.serverLog);
-		const status = await pipe("/v1/chat/completions", "POST", body, res, abort);
-		let logged: { req: BackendRequest } | { error: string };
-		try {
-			logged = await awaitRequest(i.serverLog, from, 10_000, { first: true });
-		} catch (error) {
-			logged = { error: (error as Error).message };
+		const scored = i.beforeOriginal !== undefined && state === "measured";
+		if (scored && scoredRequest) {
+			if (scoredRequestQueued) return refuse(res, 409, "one scored request is already queued");
+			scoredRequestQueued = true;
+			await scoredRequest;
+			scoredRequestQueued = false;
+			if (abort.aborted) return;
 		}
-		record({ kind, status, bodySha256: sha256(body), ...("req" in logged ? { logged: logged.req } : logged) });
+		const finished = scored ? Promise.withResolvers<void>() : null;
+		if (finished) scoredRequest = finished.promise;
+		try {
+			const from = logSize(i.serverLog);
+			const startedAt = new Date().toISOString();
+			const status = await pipe("/v1/chat/completions", "POST", body, res, abort);
+			let logged: { req: BackendRequest } | { error: string };
+			try {
+				logged = await awaitRequest(i.serverLog, from, 10_000, { first: true });
+			} catch (error) {
+				logged = { error: (error as Error).message };
+			}
+			record({
+				kind,
+				status,
+				startedAt,
+				bodySha256: sha256(body),
+				...("req" in logged ? { logged: logged.req } : logged),
+			});
+		} finally {
+			if (finished) {
+				scoredRequest = null;
+				finished.resolve();
+			}
+		}
 	};
 
 	const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -561,12 +626,15 @@ export async function startObservationRelay(i: {
 			if (typeof parsed.max_tokens === "number" && parsed.max_tokens > i.maxTokens)
 				return refuse(res, 400, `output cap ${parsed.max_tokens} above the qualified ${i.maxTokens}`);
 			if (state === "blocked") return refuse(res, 502, "relay blocked after a failed fit");
+			if (state === "holding") return refuse(res, 409, "relay is holding the first completion");
+			if (state === "measured" && i.beforeOriginal && parsed.max_tokens !== i.maxTokens)
+				return refuse(res, 400, "output cap differs from the admitted fit");
 			if (state === "armed") {
-				state = "measured";
-				void measure(body, parsed, res, ac.signal);
+				state = i.beforeOriginal ? "holding" : "measured";
+				track(measure(body, parsed, res, ac.signal));
 				return;
 			}
-			void forwardChecked(body, res, ac.signal, "forward");
+			track(forwardChecked(body, res, ac.signal, "forward"));
 		});
 	});
 	await new Promise<void>((resolve, reject) => {
@@ -586,6 +654,10 @@ export async function startObservationRelay(i: {
 			if (armedOnce) throw new Error("the relay arms its fit measurement once");
 			armedOnce = true;
 			state = "armed";
+		},
+		async drain() {
+			await Promise.allSettled(pending);
+			if (failures.length) throw new AggregateError(failures, "relay observation failed");
 		},
 		close,
 	};
@@ -907,7 +979,12 @@ export async function qualifyLocalRoute(i: {
 	const def = readProviderDefinition(i.provider);
 	const problems = providerDefinitionProblems(def, null);
 	if (problems.length > 0) throw new Error(`provider ${i.provider.id}: ${problems.join("; ")}`);
-	const models = def.models as { id: string; contextWindow: number; maxTokens: number }[];
+	const models = def.models as {
+		id: string;
+		contextWindow: number;
+		maxTokens: number;
+		samplingParams?: { temperature?: number; top_p?: number };
+	}[];
 	if (models.length !== 1) throw new Error(`provider ${i.provider.id} must define exactly one model`);
 	const model = models[0];
 	const endpoint = def.baseUrl as string;
@@ -936,7 +1013,7 @@ export async function qualifyLocalRoute(i: {
 	const marker = () => `MARK-${sha256(`${Date.now()}-${Math.random()}`).slice(0, 10)}`;
 	const launchPi = (name: string, dir: string) => {
 		const agentDir = join(dir, "agent");
-		prepareAgentDir(agentDir, { globalInstructions: null, credential: { mode: "none" }, provider: i.provider });
+		prepareAgentDir(agentDir, { credential: { mode: "none" }, provider: i.provider });
 		const running = i.spawner({
 			unit: `qualify-${name}`,
 			argv: piArgv({
@@ -1051,6 +1128,7 @@ export async function qualifyLocalRoute(i: {
 			method: "POST",
 			headers: { "content-type": "application/json" },
 			body: JSON.stringify({
+				...model.samplingParams,
 				model: model.id,
 				messages: [{ role: "user", content: PROMPTS.outputLimit }],
 				max_tokens: OUTPUT_LIMIT_CAP,
@@ -1217,6 +1295,8 @@ export async function startFakeBackend(i: {
 	serverLog: string;
 	parameters: string;
 	signal: AbortSignal;
+	reply?: typeof fixtureReply;
+	samplingDefaults?: { temperature: number; topP: number };
 }): Promise<FakeBackend> {
 	const listen = LOOPBACK_LISTEN.exec(i.listen);
 	if (!listen) throw new Error(`fixture listen ${i.listen} is not a literal loopback address`);
@@ -1262,7 +1342,15 @@ export async function startFakeBackend(i: {
 				});
 			if (route === "POST /api/generate") return json(res, 200, { done: true, done_reason: "load" });
 			if (route !== "POST /v1/chat/completions") return json(res, 404, { error: `fixture route ${route}` });
-			let r: { model?: string; messages?: Message[]; tools?: unknown; max_tokens?: number; stream?: boolean };
+			let r: {
+				model?: string;
+				messages?: Message[];
+				tools?: unknown;
+				max_tokens?: number;
+				stream?: boolean;
+				temperature?: number;
+				top_p?: number;
+			};
 			try {
 				r = JSON.parse(body);
 			} catch {
@@ -1276,7 +1364,9 @@ export async function startFakeBackend(i: {
 				1,
 				Math.ceil(Buffer.byteLength(JSON.stringify({ messages: r.messages, tools: r.tools })) / 4),
 			);
-			log("\ttop_k = 20, top_p = 1.000, min_p = 0.000, temp = 1.000");
+			const temperature = r.temperature ?? i.samplingDefaults?.temperature ?? 1;
+			const topP = r.top_p ?? i.samplingDefaults?.topP ?? 1;
+			log(`\ttop_k = 20, top_p = ${topP.toFixed(3)}, min_p = 0.000, temp = ${temperature.toFixed(3)}`);
 			log(`slot launch_slot_: id  0 | task ${t} | processing task, is_child = 0`);
 			log(
 				`slot   operator(): id  0 | task ${t} | new prompt, n_ctx_slot = ${i.contextLength}, n_keep = 4, task.n_tokens = ${prompt}`,
@@ -1296,7 +1386,7 @@ export async function startFakeBackend(i: {
 				log(`[GIN] fixture | ${status} | 1ms |       127.0.0.1 | POST     "/v1/chat/completions"`);
 			};
 			const cap = r.max_tokens ?? 1024;
-			const reply = fixtureReply(r.messages ?? [], role);
+			const reply = (i.reply ?? fixtureReply)(r.messages ?? [], role);
 			if (!r.stream) {
 				// The pilot and the output-limit case: a length stop at the requested cap.
 				const n = Math.min(cap, "text" in reply ? Math.max(1, Math.ceil(reply.text.length / 4)) : cap);

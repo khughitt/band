@@ -60,28 +60,21 @@ export function readCredentialEnv(credential: Credential): Record<string, string
 }
 
 /**
- * A per-attempt pi agent directory: instructions copied (a link would let a write reach the live file); docs/attempts.md#worker-session.
+ * Provider setup for a per-attempt Pi agent directory; docs/attempts.md#worker-session.
  * models.json holds only the granted provider (or none) and auth.json is empty; both are seeded read-only and
  * observed, so a change during the session can be detected afterwards (docs/attempt-record.md#provider-configuration).
  */
 export function prepareAgentDir(
 	dir: string,
-	o: { globalInstructions: string | null; credential: Credential; provider: ProviderRef | null },
-): { contextFiles: ContextFile[]; credentialEnv: Record<string, string>; providerConfig: ProviderConfig } {
+	o: { credential: Credential; provider: ProviderRef | null },
+): { credentialEnv: Record<string, string>; providerConfig: ProviderConfig } {
 	const credentialEnv = readCredentialEnv(o.credential);
 	const providers = o.provider ? { [o.provider.id]: readProviderDefinition(o.provider) } : {};
 	mkdirSync(dir, { recursive: true });
-	const contextFiles: ContextFile[] = [];
-	if (o.globalInstructions) {
-		const text = readFileSync(o.globalInstructions);
-		const to = join(dir, "AGENTS.md");
-		writeFileSync(to, text);
-		contextFiles.push({ path: to, digest: digest(text), source: "copied" });
-	}
 	const seeds: Record<ConfigName, string> = { "models.json": JSON.stringify({ providers }), "auth.json": "{}" };
 	for (const name of CONFIG_NAMES) writeFileSync(join(dir, name), seeds[name], { flag: "wx" });
 	for (const name of CONFIG_NAMES) chmodSync(join(dir, name), 0o444);
-	return { contextFiles, credentialEnv, providerConfig: observeProviderConfig(dir) };
+	return { credentialEnv, providerConfig: observeProviderConfig(dir) };
 }
 
 /**

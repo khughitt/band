@@ -473,6 +473,31 @@ describe("providerDefinitionProblems for an unauthenticated local provider", () 
 		expect(local({ ...localDefinition(), headers: { "User-Agent": "band-test" } })).toEqual([]);
 	});
 
+	it("accepts temperature and top_p for loopback providers only", () => {
+		const samplingParams = { temperature: 1, top_p: 1 };
+		const localProvider = localDefinition();
+		localProvider.models[0].samplingParams = samplingParams;
+		expect(local(localProvider)).toEqual([]);
+		const hostedProvider = validDefinition();
+		hostedProvider.models[0].samplingParams = samplingParams;
+		expect(problems(hostedProvider)).toEqual(["models[0].samplingParams: not an accepted key"]);
+	});
+
+	it.each([
+		[null, "samplingParams:"],
+		[{ temperature: "1" }, "samplingParams.temperature:"],
+		[{ temperature: -0.1 }, "samplingParams.temperature:"],
+		[{ temperature: 2.1 }, "samplingParams.temperature:"],
+		[{ top_p: 1.1 }, "samplingParams.top_p:"],
+		[{ top_p: Number.POSITIVE_INFINITY }, "samplingParams.top_p:"],
+		[{ messages: [] }, "samplingParams.messages:"],
+		[{ max_tokens: 10 }, "samplingParams.max_tokens:"],
+	])("refuses invalid sampler settings %j", (samplingParams, path) => {
+		const d = localDefinition();
+		d.models[0].samplingParams = samplingParams;
+		expect(local(d)).toEqual([expect.stringContaining(`models[0].${path}`)]);
+	});
+
 	it.each(["input", "output", "cacheRead", "cacheWrite"])("refuses a nonzero %s price", (key) => {
 		const d = localDefinition();
 		d.models[0].cost[key] = 0.01;
@@ -481,11 +506,11 @@ describe("providerDefinitionProblems for an unauthenticated local provider", () 
 
 	it("keeps the nested allowlists and duplicate checks", () => {
 		const d = localDefinition();
-		d.models[0].samplingParams = {};
+		d.models[0].samplingParamsByThinkingLevel = {};
 		d.models.push({ ...localDefinition().models[0] });
 		expect(local(d)).toEqual(
 			expect.arrayContaining([
-				expect.stringContaining("models[0].samplingParams"),
+				expect.stringContaining("models[0].samplingParamsByThinkingLevel"),
 				expect.stringContaining("models[1].id"),
 			]),
 		);

@@ -210,7 +210,7 @@ export async function documentAttempt(i: {
 		}),
 		env: i.env,
 		extraArgs: ["--no-mcp", "--no-context-files"],
-		globalInstructions: null,
+		contextFiles: [],
 		userFiles: i.userFiles,
 		endedFields: async () => ({}),
 	});
@@ -648,7 +648,7 @@ export async function revisionDocumentAttempt(i: RevisionAttemptInput): Promise<
 				brief,
 				env: i.env,
 				extraArgs: ["--no-mcp", "--no-context-files"],
-				globalInstructions: null,
+				contextFiles: [],
 				userFiles: i.userFiles,
 				revision: {
 					round,

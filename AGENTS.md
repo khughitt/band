@@ -80,6 +80,7 @@ Band keeps per-module Vitest suites directly in `tests/` to keep the existing su
 - `scripts/hyper-provider.ts` prints a provider definition for the chosen Hyper models (`--model`, repeatable) from Hyper's catalog, mapped as `@charmland/pi-hyper-provider` 0.4.2 does, with its sha256 on stderr; it writes nothing and sends no key.
 - Task records — in the project's records directory (`tasks where` names it).
 - `tools/` — vendored from ops; update from there, not here.
+- `src/worker-context.ts` declares change-worker launch facts and seals the verified Lore selection before Pi starts.
 - `src/` — band's TypeScript sources, run directly by Node ≥ 26; `src/runtime/pi-rpc.ts` owns the pi RPC client; `bin/band` is the launcher.
 - `tests/` — vitest suites, one per module; `tests/fixtures/fake-pi` runs the scripted RPC fixture in `tests/fixtures/fake-pi.ts`.
 - `kinds/` — reviewed requests for tools, models and budgets; `kinds/code-xs.toml` is the direct extra-small task kind; `kinds/curation-proposal.toml` is the single-pass document kind whose result is a reviewed proposal; `kinds/curation-revision.toml` is the bounded two-round document revision kind.

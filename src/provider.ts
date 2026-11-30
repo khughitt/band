@@ -70,6 +70,11 @@ const MODEL_KEYS = new Set([
 	"cost",
 	"compat",
 ]);
+const LOCAL_MODEL_KEYS = new Set([...MODEL_KEYS, "samplingParams"]);
+const LOCAL_SAMPLING_LIMITS = new Map([
+	["temperature", 2],
+	["top_p", 1],
+]);
 // ModelThinkingLevel in pi-ai/dist/types.d.ts: "off" plus ThinkingLevel.
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const COST_KEYS = ["input", "output", "cacheRead", "cacheWrite"];
@@ -137,12 +142,26 @@ function compatProblems(v: unknown, path: string, out: string[]): void {
 	}
 }
 
-function modelProblems(m: unknown, path: string, out: string[]): void {
+function samplingProblems(v: unknown, path: string, out: string[]): void {
+	if (!isObj(v)) {
+		out.push(`${path}: not an object`);
+		return;
+	}
+	// Pi assigns samplingParams into the request body, so allow only these named sampler controls.
+	for (const [key, value] of Object.entries(v)) {
+		const max = LOCAL_SAMPLING_LIMITS.get(key);
+		if (max === undefined) out.push(`${sub(path, key)}: not an accepted sampling key`);
+		else if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > max)
+			out.push(`${sub(path, key)}: not a finite number from 0 to ${max}`);
+	}
+}
+
+function modelProblems(m: unknown, path: string, local: boolean, out: string[]): void {
 	if (!isObj(m)) {
 		out.push(`${path}: not an object`);
 		return;
 	}
-	refusedKeys(m, MODEL_KEYS, path, out);
+	refusedKeys(m, local ? LOCAL_MODEL_KEYS : MODEL_KEYS, path, out);
 	if (typeof m.id !== "string" || m.id === "") {
 		out.push(`${path}.id: not a non-empty string`);
 	}
@@ -183,6 +202,7 @@ function modelProblems(m: unknown, path: string, out: string[]): void {
 		}
 	}
 	if ("compat" in m) compatProblems(m.compat, `${path}.compat`, out);
+	if (local && "samplingParams" in m) samplingProblems(m.samplingParams, `${path}.samplingParams`, out);
 }
 
 function headerProblems(h: unknown, refs: string[], out: string[]): void {
@@ -246,7 +266,7 @@ export function providerDefinitionProblems(def: unknown, env: string | null): st
 	} else {
 		const seen = new Set<unknown>();
 		def.models.forEach((m, i) => {
-			modelProblems(m, `models[${i}]`, out);
+			modelProblems(m, `models[${i}]`, env === null, out);
 			if (env === null && isObj(m) && isObj(m.cost)) {
 				for (const key of COST_KEYS) {
 					if (typeof m.cost[key] === "number" && m.cost[key] !== 0)

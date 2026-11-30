@@ -25,7 +25,7 @@ afterEach(() => {
 const gitIn = (env: Record<string, string>, root: string, ...args: string[]) =>
 	execFileSync("git", ["-C", root, ...args], { env, stdio: "pipe" });
 
-function initFixtureGit(env: Record<string, string>, root: string): void {
+export function initFixtureGit(env: Record<string, string>, root: string): void {
 	const git = (...args: string[]) => gitIn(env, root, ...args);
 	git("init", "-q", "-b", "main");
 	if (

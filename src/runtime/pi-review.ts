@@ -42,7 +42,6 @@ export function preparePiReviewer(
 		agentDir,
 		sessionDir,
 		...prepareAgentDir(agentDir, {
-			globalInstructions: null,
 			credential: reviewer.credential,
 			provider: reviewer.provider,
 		}),
@@ -174,6 +173,7 @@ export async function runDefaultPiReview(
 			usdEnforced,
 			thinkingLevel: reportedThinking,
 			sessionId,
+			sessionFile: state?.data?.sessionFile ?? null,
 			providerConfig: dirs.providerConfig,
 			...i.startedFields,
 		});
