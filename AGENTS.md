@@ -27,6 +27,11 @@ children separately (code commits and pushes run `check-code`, pushes also reque
 `just test-full` or `TT_FORCE=1 just test` deliberately runs the full suite through
 one inner test record. When forced, `test-fast` retains Vitest changed selection.
 
+Band was published from a fresh root (`public_root` in the justfile); its earlier
+history is private. Pre-push first refuses any pushed commit that reaches another root
+(`scripts/lineage-guard.ts`). Move an old-lineage branch over with the
+`git rebase --onto` command the refusal prints, never by merging it.
+
 Every branch pushed to origin runs the complete portable suite in GitHub Actions
 with explicit TT_FORCE=1 and a 35-minute job timeout; `ci_suite_refs` declares
 refs/heads/* coverage. Uncovered remote/tag requests retain the coverage warning.

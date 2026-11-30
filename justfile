@@ -48,6 +48,10 @@ ci_suite_refs := "refs/heads/*"
 # takes the full gate.
 ci_remote := "origin"
 
+# The fresh root Band was published from; history before it is private. Pushes must
+# descend from it alone (scripts/lineage-guard.ts).
+public_root := "5d2c5da3d9e9027af78b353f93834b24cb55f59e"
+
 # Both push routes request the full suite: --changed cannot select committed changes.
 
 # The runner with no selection of its own: `test-one` appends the caller's arguments,
@@ -153,11 +157,13 @@ hook-pre-commit-docs:
 
 # Both push routes preserve the current fixed full test set.
 hook-pre-push:
+    node scripts/lineage-guard.ts {{public_root}}
     {{tt}} hook-pre-push -- sh -c '{{check_hygiene_cmd}}'
     just check-code test
 
 # What the pre-push hook runs when CI runs the full suite for every pushed ref.
 hook-pre-push-fast:
+    node scripts/lineage-guard.ts {{public_root}}
     {{tt}} hook-pre-push-fast -- sh -c '{{check_hygiene_cmd}}'
     just check-code test
 
