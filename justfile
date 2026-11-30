@@ -6,12 +6,12 @@
 # Adoption: copy templates/githooks/ to .githooks/ and run
 # `git config core.hooksPath .githooks`; append templates/gitignore to .gitignore so the
 # fallback log directory `.tt/` is never committed; vendor ops bin/tt as tools/tt and ops
-# bin/ops-check as tools/ops-check; vendor ops bin/ops-docs as tools/ops-docs and copy templates/identity.toml, templates/README.md, and templates/AGENTS.md (design: ops docs/specs/2026-09-22-project-guides-design.md). The check command runs ops-check first: the shared
+# bin/ops-check as tools/ops-check; vendor ops bin/ops-docs as tools/ops-docs and copy templates/identity.toml, templates/README.md, and templates/AGENTS.md (reference: ops docs/project-guides.md). The check command runs ops-check first: the shared
 # hygiene checks (doc references exist, no Dropbox conflicted copies) in milliseconds.
 # Executing children run through the vendored timing wrapper; compositions add no timer. The
 # wrapper counts tests from stdout; if the runner reports on stderr (python unittest
 # does), end that command with `2>&1`.
-# Design: ops docs/specs/2026-09-04-test-ci-audit-design.md, docs/specs/2026-09-28-test-ci-act-design.md.
+# Reference: ops docs/tooling.md.
 # Recipe lines are not echoed: the wrapper records every command it runs, `tasks check`
 # is silent when clean, and a clean commit should print nothing. `just --verbose` shows them.
 set quiet
@@ -62,7 +62,7 @@ ci_remote := "origin"
 #   node       --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=\"${TT_JUNIT_DIR:?run through tt}/node.xml\"
 #   playwright PLAYWRIGHT_JUNIT_OUTPUT_FILE=\"${TT_JUNIT_DIR:?run through tt}/playwright.xml\" before the command, --reporter=<current>,junit
 #   unittest   --durations 10 (printed; no JUnit writer)
-# The \" are justfile string escapes. Design: ops docs/specs/2026-10-08-tt-content-and-slowest-design.md §4.3.
+# The \" are justfile string escapes. Reference: ops docs/test-execution-policy.md
 one_cmd := "npx --no-install vitest run --reporter=default --reporter=junit --outputFile.junit=\"${TT_JUNIT_DIR:?run through tt}/vitest.xml\""
 
 # What a fresh checkout or worktree needs before the suite can run: dependency installs
