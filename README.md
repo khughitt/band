@@ -95,9 +95,9 @@ A task-backed Pi attempt requires:
 - Requires [lore](https://github.com/khughitt/lore#install), registered with tasks: band
   locates its launcher from `tasks resolve lore --json` (lore has no PATH install), and
   `lore profile session` must resolve the target project's profile from its checkout.
-- Requires harness-quarters: its [pinned pi installation](https://github.com/khughitt/harness-quarters/blob/main/docs/architecture.md#pinned-runtimes-and-local-extensions)
+- Requires hq: its [pinned pi installation](https://github.com/khughitt/hq/blob/main/docs/architecture.md#pinned-runtimes-and-local-extensions)
   on PATH (the `pi-install` recipe) and its
-  [home links](https://github.com/khughitt/harness-quarters/blob/main/docs/home-links.md), which supply
+  [home links](https://github.com/khughitt/hq/blob/main/docs/home-links.md), which supply
   `~/.agents/bin/harness-facts` and lore's assembled global instructions at
   `~/.pi/agent/AGENTS.md`; the default `code-xs` kind requires both.
 - Install the stable review-effort executable from the Flows project at
@@ -106,7 +106,7 @@ A task-backed Pi attempt requires:
   route is inactive. A valid local
   qualification that supports `high` but lacks `medium` uses `high` without
   running the helper. See [Reviewer effort](docs/policy.md#reviewer-effort).
-- [Probed pi capability facts](https://github.com/khughitt/harness-quarters/blob/main/docs/harness-capabilities.md#re-probing-pi)
+- [Probed pi capability facts](https://github.com/khughitt/hq/blob/main/docs/harness-capabilities.md#re-probing-pi)
   matching the installed `pi --version`: `headless-controls` must include `prompt` and
   `abort`, and `usage-reported` must include `tokens` and `cost`. Missing, unknown or
   stale facts refuse the attempt. hq owns installation, links and re-probing; its probes
