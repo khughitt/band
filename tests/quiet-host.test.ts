@@ -51,6 +51,35 @@ process.stdout.write(JSON.stringify({ state: "admitted", id: a[2] }) + "\\n");
 		]);
 	});
 
+	it("sends Relay a label within its limit: no control characters, at most 256 bytes, whole characters", async () => {
+		const r = fakeRelay(JSON.stringify({ state: "unknown" }), 5);
+		await enterLaunch(
+			{ relayBin: r.bin, env: env(), pid: 1 },
+			`band science-action resume /tmp/\u0007x/${"é".repeat(300)}`,
+		);
+		const label = r.argv()[6];
+		expect(Buffer.byteLength(label)).toBeLessThanOrEqual(256);
+		expect(label).toMatch(/^band science-action resume \/tmp\/x\/é+$/);
+	});
+
+	it("leaves a cancelled launch once when its fate is unknown", async () => {
+		const dir = tmpDir("band-relay-");
+		const bin = join(dir, "relay");
+		writeFileSync(
+			bin,
+			`#!${process.execPath}
+const a = process.argv.slice(2);
+require("node:fs").appendFileSync(${JSON.stringify(join(dir, "calls"))}, a.slice(0, 3).join(" ") + "\\n");
+if (a[1] === "enter") { process.stdout.write(JSON.stringify({ state: "cancelled", leave: "unknown" })); process.exit(4); }
+process.stdout.write(JSON.stringify({ state: "ended", end: "left" }));
+`,
+		);
+		chmodSync(bin, 0o755);
+		const a = await enterLaunch({ relayBin: bin, env: env(), pid: 1 }, "x");
+		expect(a.state).toBe("cancelled");
+		expect(readFileSync(join(dir, "calls"), "utf8")).toBe(`quiet-host enter ${a.id}\nquiet-host leave ${a.id}\n`);
+	});
+
 	it("finds relay on PATH when no executable is given", async () => {
 		const r = fakeRelay(JSON.stringify({ state: "held", holds: [hold] }), 3);
 		const a = await enterLaunch({ relayBin: null, env: env(join(r.bin, "..")), pid: 1 }, "x");

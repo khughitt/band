@@ -39,6 +39,8 @@ export interface LaunchDeps {
 }
 
 const ENTER_TIMEOUT_MS = 15_000;
+/** Relay accepts a label of 1-256 bytes with no control characters (Relay docs/questions.md, Launch admission). */
+const LABEL_BYTES = 256;
 const LEAVE_TIMEOUT_MS = 15_000;
 const EXITS: Record<string, number> = { admitted: 0, held: 3, unknown: 5, refused: 1, ended: 1, cancelled: 4 };
 
@@ -49,6 +51,16 @@ function relayOf(d: LaunchDeps): string | null {
 	} catch {
 		return null;
 	}
+}
+
+/** Fit display text to Relay's label rule, cutting on a character boundary, so a long path never refuses a launch. */
+export function launchLabel(text: string): string {
+	let out = "";
+	for (const ch of text.replace(/\p{Cc}/gu, "")) {
+		if (Buffer.byteLength(out + ch) > LABEL_BYTES) break;
+		out += ch;
+	}
+	return out || "band";
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 300);
@@ -63,7 +75,7 @@ export async function enterLaunch(d: LaunchDeps, label: string): Promise<Admissi
 	try {
 		r = await capture(
 			relay,
-			["quiet-host", "enter", id, "--pid", String(d.pid), "--label", label],
+			["quiet-host", "enter", id, "--pid", String(d.pid), "--label", launchLabel(label)],
 			d.env,
 			ENTER_TIMEOUT_MS,
 		);
@@ -71,7 +83,7 @@ export async function enterLaunch(d: LaunchDeps, label: string): Promise<Admissi
 		return { state: "unknown", id, cause: `relay quiet-host enter failed: ${oneLine(String(error))}` };
 	}
 	if (r.code === null) return { state: "unknown", id, cause: `relay quiet-host enter: ${oneLine(r.err)}` };
-	let reply: { state?: unknown; id?: unknown; holds?: unknown; code?: unknown; end?: unknown };
+	let reply: { state?: unknown; id?: unknown; holds?: unknown; code?: unknown; end?: unknown; leave?: unknown };
 	try {
 		reply = JSON.parse(r.out);
 	} catch {
@@ -89,7 +101,11 @@ export async function enterLaunch(d: LaunchDeps, label: string): Promise<Admissi
 	if (state === "held" && validHolds(reply.holds)) return { state: "held", id, holds: reply.holds };
 	if (state === "refused" && typeof reply.code === "string") return { state: "refused", id, code: reply.code };
 	if (state === "ended" && typeof reply.end === "string") return { state: "refused", id, code: `ENDED:${reply.end}` };
-	if (state === "cancelled") return { state: "cancelled", id };
+	if (state === "cancelled") {
+		// Relay: after `cancelled` with `leave: "unknown"`, retry `leave`; Band does so once.
+		if (reply.leave === "unknown") await leaveLaunch(d, id);
+		return { state: "cancelled", id };
+	}
 	return { state: "unknown", id, cause: `relay quiet-host enter gave an invalid ${state} reply` };
 }
 

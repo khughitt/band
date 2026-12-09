@@ -1,3 +1,4 @@
+/** Attended `band resume <attempt>` and `band cancel <attempt>` commands for document-revision/1 attempts. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -25,7 +26,6 @@ import { EventLog } from "../events.ts";
 import { type Overrides, computeGrant, kindDigest } from "../grant.ts";
 import { checkLocalQualification } from "../local.ts";
 import { type LockHandle, tryLock } from "../lock.ts";
-/** Attended `band resume <attempt>` and `band cancel <attempt>` commands for document-revision/1 attempts. */
 import { heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
 import { recoverOne, settleRecordedReservation, userFileChanges } from "../recovery.ts";
 import { renderReport } from "../report.ts";

@@ -1,5 +1,5 @@
-import type { LaunchReport } from "../quiet-host.ts";
 // The JSON every development command prints: one attempt's outcome.
+import type { LaunchReport } from "../quiet-host.ts";
 import type { StartUse } from "./audit.ts";
 import type { DevelopmentCandidate, ReceiptPin } from "./receipts.ts";
 
