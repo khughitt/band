@@ -7,10 +7,11 @@ import {
 	mkdirSync,
 	readFileSync,
 	readdirSync,
+	realpathSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	type Manifest,
@@ -25,6 +26,7 @@ import { pilotLocations } from "../scripts/pilot/paths.ts";
 import { goalAndAcceptance, workerBrief } from "../src/adapters/tasks/brief.ts";
 import { localDefinition, writeProviderRef } from "./helpers/provider.ts";
 import { realRecords, realRecordsPath, recordsUnavailable } from "./helpers/records.ts";
+import { initFixtureGit } from "./helpers/tasks-project.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
 // The frozen round-1 data lives in band's records; without them the cases that read it skip, naming why.
@@ -94,7 +96,7 @@ const snapshot = { title: "Fix", body: "Done: ok" };
 const at = "2026-10-16T00:00:00.000Z";
 function fixture() {
 	const taskSnapshot = snapshot;
-	const root = tmpDir();
+	const root = realpathSync(tmpDir());
 	const bin = join(root, "bin");
 	mkdirSync(bin);
 	const tracker = join(bin, "tasks");
@@ -113,6 +115,12 @@ function fixture() {
 		HOME: root,
 		XDG_CONFIG_HOME: join(root, "config"),
 		XDG_STATE_HOME: join(root, "state"),
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_AUTHOR_NAME: "Test",
+		GIT_AUTHOR_EMAIL: "test@example.invalid",
+		GIT_COMMITTER_NAME: "Test",
+		GIT_COMMITTER_EMAIL: "test@example.invalid",
 		PILOT_MANIFEST: join(root, "manifest.json"),
 	};
 	const m = newManifest(7, new Date("2026-10-15T00:00:00Z"));
@@ -240,21 +248,22 @@ function fixture() {
 		);
 	};
 	const git = (cwd: string, ...args: string[]) => {
-		const r = spawnSync("git", ["-C", cwd, "-c", "core.hooksPath=/dev/null", ...args], { encoding: "utf8" });
+		const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env });
 		expect(r.status, r.stderr).toBe(0);
 		return r.stdout.trim();
 	};
+	const initGit = () => initFixtureGit(env, root);
 	/** A scored round's labelled set: each attempt in its own worktree, at the head band recorded, and a review of A. */
 	const scored = () => {
-		git(root, "init", "-q", "-b", "main");
-		git(root, "config", "user.name", "Test");
-		git(root, "config", "user.email", "test@example.invalid");
+		initGit();
 		git(root, "commit", "--allow-empty", "-qm", "base");
 		const base = git(root, "rev-parse", "HEAD");
 		const trees: Record<string, string> = {};
 		["a", "b", "c", "d"].forEach((id, i) => {
 			const path = join(root, "trees", id);
 			git(root, "worktree", "add", "-q", "-b", `band/${id}`, path, base);
+			expect(git(path, "rev-parse", "--show-toplevel")).toBe(path);
+			expect(git(path, "rev-parse", "--absolute-git-dir").startsWith(`${join(root, ".git")}${sep}`)).toBe(true);
 			writeFileSync(join(path, `${id}.txt`), `${id}\n`);
 			git(path, "add", ".");
 			git(path, "commit", "-qm", id);
@@ -273,7 +282,24 @@ function fixture() {
 		save();
 		return trees;
 	};
-	return { root, env, m, locations, save, read, cli, checkout, task, attempt, completed, meter, projects, git, scored };
+	return {
+		root,
+		env,
+		m,
+		locations,
+		save,
+		read,
+		cli,
+		checkout,
+		task,
+		attempt,
+		completed,
+		meter,
+		projects,
+		git,
+		initGit,
+		scored,
+	};
 }
 
 it.skipIf(unavailable).each([true, false])(
@@ -487,18 +513,12 @@ it("reconciles before inclusion and refuses decisions without an exposure flag",
 
 it("records merged only after a prior judgment and actual default-branch integration, ignoring same-name tags", () => {
 	const f = fixture();
-	const git = (...args: string[]) => {
-		const r = spawnSync("git", ["-C", f.root, ...args], { encoding: "utf8" });
-		expect(r.status, r.stderr).toBe(0);
-		return r.stdout.trim();
-	};
-	git("init", "-q", "-b", "main");
-	git("config", "user.name", "Test");
-	git("config", "user.email", "test@example.invalid");
-	git("-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "base");
+	const git = (...args: string[]) => f.git(f.root, ...args);
+	f.initGit();
+	git("commit", "--allow-empty", "-qm", "base");
 	const base = git("rev-parse", "HEAD");
 	git("checkout", "-qb", "band/a");
-	git("-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "attempt");
+	git("commit", "--allow-empty", "-qm", "attempt");
 	const head = git("rev-parse", "HEAD");
 	git("tag", "main");
 	git("checkout", "-q", "main");
@@ -520,7 +540,7 @@ it("records merged only after a prior judgment and actual default-branch integra
 	expect(reset.stderr).toContain("recorded head");
 	expect(f.read().tasks[0].judgment).toEqual(prior);
 	git("update-ref", "refs/heads/band/a", head);
-	git("-c", "core.hooksPath=/dev/null", "merge", "--ff-only", "refs/heads/band/a");
+	git("merge", "--ff-only", "refs/heads/band/a");
 	expect(git("rev-parse", "refs/heads/main")).toBe(head);
 	const log = join(f.root, "state", "band", "attempts", "a", "events.jsonl");
 	const original = readFileSync(log, "utf8");
