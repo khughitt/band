@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { attemptsRoot } from "./attempts.ts";
@@ -28,7 +28,7 @@ ${REVISION_USAGE}
   band science-action start DIR BRIEF.json | resume DIR | deliver DIR RELAY
   band admission init
   band recover
-  band sweep [--project <prefix>]...
+  band sweep [--policy <path>] [--project <prefix>]...
   ${ARTIFACT_REVIEW_USAGE}
   ${DEVELOPMENT_USAGE.trimStart()}`;
 
@@ -207,14 +207,18 @@ export async function cliMain(argv: string[], io: CliIo = {}): Promise<number> {
 	}
 	if (command === "sweep") {
 		let projects: string[];
+		let policyPath = resolvedPolicyPath;
 		try {
-			const parsed = parseArgs({ args: rest, options: { project: { type: "string", multiple: true } } });
+			const parsed = parseArgs({
+				args: rest,
+				options: { policy: { type: "string" }, project: { type: "string", multiple: true } },
+			});
 			projects = parsed.values.project ?? [];
+			if (parsed.values.policy !== undefined) policyPath = resolve(parsed.values.policy);
 		} catch (error) {
 			err(`band: ${(error as Error).message}\n${USAGE}`);
 			return 2;
 		}
-		const policyPath = resolvedPolicyPath;
 		if (!existsSync(policyPath)) {
 			err(`band: no policy at ${policyPath}; copy policy.example.toml there and edit it`);
 			return 2;

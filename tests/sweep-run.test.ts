@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bandEnv } from "../src/environment.ts";
 import { EventLog } from "../src/events.ts";
@@ -209,6 +209,35 @@ describe("runSweep", () => {
 });
 
 describe("band sweep CLI", () => {
+	it("reads a relative trial policy while keeping the registered project", async () => {
+		const p = await makeProject();
+		const path = policyFile([p.prefix]);
+		const r = spawnSync(resolve("bin/band"), ["sweep", "--policy", "policy.toml"], {
+			cwd: dirname(path),
+			env: p.env,
+			encoding: "utf8",
+		});
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(JSON.parse(r.stdout).projects.map((row: { prefix: string }) => row.prefix)).toEqual([p.prefix]);
+	});
+	it("reports the missing trial policy path", async () => {
+		const p = await makeProject();
+		const path = join(p.root, "absent.toml");
+		const r = spawnSync(resolve("bin/band"), ["sweep", "--policy", path], { env: p.env, encoding: "utf8" });
+		expect(r.status).toBe(2);
+		expect(r.stdout).toBe("");
+		expect(r.stderr).toContain(path);
+	});
+	it("rejects the sweep policy option on run", async () => {
+		const p = await makeProject();
+		const r = spawnSync(resolve("bin/band"), ["run", "tst-012abc", "--policy", policyFile([p.prefix])], {
+			env: p.env,
+			encoding: "utf8",
+		});
+		expect(r.status).toBe(2);
+		expect(r.stderr).toMatch(/Unknown option '--policy'/);
+	});
 	it("exits 2 without a policy and for a project outside it", () => {
 		const env = { ...bandEnv(process.env), XDG_CONFIG_HOME: tmpDir(), XDG_STATE_HOME: tmpDir() };
 		expect(spawnSync(resolve("bin/band"), ["sweep"], { env, encoding: "utf8" }).status).toBe(2);

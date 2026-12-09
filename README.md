@@ -61,7 +61,7 @@ env -i PATH="$PATH" HOME="$demo_dir" XDG_CONFIG_HOME="$demo_dir/config" \
   XDG_STATE_HOME="$demo_dir/state" GIT_CONFIG_GLOBAL=/dev/null \
   GIT_CONFIG_NOSYSTEM=1 sh -eu -s "$demo_dir" <<'SH'
 work=$1
-mkdir -p "$XDG_CONFIG_HOME/band" "$work/project"
+mkdir -p "$work/project"
 git -C "$work/project" init -q -b main
 test "$(git -C "$work/project" rev-parse --show-toplevel)" = "$work/project"
 test "$(git -C "$work/project" rev-parse --absolute-git-dir)" = "$work/project/.git"
@@ -71,8 +71,8 @@ tasks -C "$work/project" init --prefix demo >/dev/null
 tasks -C "$work/project" add 'Update the demo README' \
   --process direct --size xs --complexity low --tag band-code-xs >/dev/null
 sed 's/^projects = .*/projects = ["demo"]/' policy.example.toml \
-  >"$XDG_CONFIG_HOME/band/policy.toml"
-bin/band sweep --project demo
+  >"$work/trial-policy.toml"
+bin/band sweep --policy "$work/trial-policy.toml" --project demo
 SH
 ```
 

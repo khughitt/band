@@ -13,10 +13,11 @@ facts reported here; [policy](policy.md) owns the policy and kinds.
 
 A task opts into a kind by carrying the tag `band-<kind>` (`band-code-xs` for
 `kinds/code-xs.toml`, `band-curation-proposal` and `band-curation-revision` for the
-document kinds [proposals](proposals.md) describes); the tag selects work and grants nothing. `band sweep [--project
+document kinds [proposals](proposals.md) describes); the tag selects work and grants nothing. `band sweep [--policy <path>] [--project
 <prefix>]...` covers every `kinds/*.toml` in the band checkout and every project in the
 policy's `projects`, or the named subset. A task tagged for two kinds gets a decision
-for each.
+for each. Use `--policy` to read a trial policy with the current tasks registry.
+Relative paths resolve from the caller's working directory.
 
 ## What the sweep reads
 
