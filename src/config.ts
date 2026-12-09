@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import os from "node:os";
-import { isAbsolute, normalize } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 import { parse } from "smol-toml";
 import { type AdmissionConfig, decodeAdmission } from "./admission/policy.ts";
 import { assertCredentialEnv } from "./environment.ts";
@@ -297,7 +297,22 @@ function parseCriticParticipant(file: string, raw: unknown, prefix: string): Cri
 const PARTICIPANT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 export function loadKind(file: string): Kind {
-	const { data: t } = readConfig(file);
+	return taskKind(file, readConfig(file).data);
+}
+
+export function loadTaskKinds(dir: string): Kind[] {
+	const kinds: Kind[] = [];
+	for (const name of readdirSync(dir)
+		.filter((name) => name.endsWith(".toml"))
+		.sort()) {
+		const file = join(dir, name);
+		const { data } = readConfig(file);
+		if (str(file, data, "source") === "tasks") kinds.push(taskKind(file, data));
+	}
+	return kinds;
+}
+
+function taskKind(file: string, t: Table): Kind {
 	if (t.model !== undefined) fail(file, "model: move [model] to [team.<producer>.model]");
 	if (t.budget !== undefined) fail(file, "budget: move [budget] to [team.<producer>.budget]");
 	if (t.role !== undefined) fail(file, "role: move [role] to [team.<participant>.role]");

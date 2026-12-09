@@ -45,7 +45,7 @@ export interface OptedIn {
 export interface ProjectSnapshot {
 	prefix: string;
 	root: string;
-	openCount: number | null;
+	notOptedIn: number | null;
 	/** By kind name; null when that ready call failed. */
 	ready: Record<string, string[] | null>;
 	haltIds: string[] | null;
@@ -395,7 +395,7 @@ export function buildReport(i: {
 		projects: i.projects.map((p) => ({
 			prefix: p.prefix,
 			root: p.root,
-			not_opted_in: p.openCount === null ? null : p.openCount - new Set(p.optedIn.map((o) => o.id)).size,
+			not_opted_in: p.notOptedIn,
 			errors: p.errors,
 		})),
 		decisions: i.projects.flatMap((p) => p.optedIn.map((o) => decideTask(p, o, review, i.admission))),

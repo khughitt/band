@@ -1,10 +1,9 @@
 // src/sweep-run.ts
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { projectSnapshot } from "./adapters/tasks/snapshot.ts";
 import { admissionView, beginAdmissionScan } from "./admission/index.ts";
 import { readAttemptSummaries } from "./attempts.ts";
-import { loadKind, loadPolicy } from "./config.ts";
+import { loadPolicy, loadTaskKinds } from "./config.ts";
 import { bandEnv } from "./environment.ts";
 import { type Resolution, projectResolution } from "./resolution.ts";
 import { readResolution, readResolutions } from "./resolve.ts";
@@ -30,11 +29,8 @@ export async function runSweep(
 	const policy = loadPolicy(o.policyPath);
 	const outside = o.projects.filter((p) => !policy.tasks.projects.includes(p));
 	if (outside.length) throw new SweepUsageError(`not in the policy's projects: ${outside.join(", ")}`);
-	const prefixes = o.projects.length ? o.projects : policy.tasks.projects;
-	const kinds = readdirSync(join(d.bandRoot, "kinds"))
-		.filter((n) => n.endsWith(".toml") && n !== "artifact-review.toml")
-		.sort()
-		.map((n) => loadKind(join(d.bandRoot, "kinds", n)));
+	const prefixes = [...new Set(o.projects.length ? o.projects : policy.tasks.projects)];
+	const kinds = loadTaskKinds(join(d.bandRoot, "kinds"));
 	const env = bandEnv(d.env);
 	const run = runCommand(env);
 	const now = d.now();
@@ -43,7 +39,6 @@ export async function runSweep(
 	// Used only to resolve registered roots; no record is read from band's own checkout.
 	const bandTasks = new TasksCli({ bin: d.tasksBin, cwd: d.bandRoot, env });
 	await bandTasks.assertNoFetch();
-	const errors: { scope: string; detail: string }[] = [];
 	const projects: ProjectSnapshot[] = [];
 	for (const prefix of prefixes) {
 		let root: string;
@@ -53,7 +48,7 @@ export async function runSweep(
 			projects.push({
 				prefix,
 				root: "",
-				openCount: null,
+				notOptedIn: null,
 				ready: {},
 				haltIds: null,
 				projectRefusal: null,
@@ -78,15 +73,24 @@ export async function runSweep(
 			}),
 		);
 	}
+	const perKind = projects.flatMap((p) => p.optedIn.flatMap((o) => (o.resolution ? [o.resolution] : [])));
 	const resolutions = await readResolutions(
 		store,
 		{ attemptsRoot: d.attemptsRoot, tasksBin: d.tasksBin, env, callerCwd: d.bandRoot, run, action: null },
-		projects.flatMap((p) => p.optedIn.flatMap((o) => (o.resolution ? [o.resolution] : []))),
+		perKind,
 	);
-	for (const r of resolutions)
-		for (const x of r.issues)
-			if (["source-unavailable", "source-unsupported", "request-input-unreadable"].includes(x.check))
-				errors.push({ scope: `task ${r.source.ref}`, detail: x.detail });
+	// Capacity uses one resolution per source. The report accounts for every read.
+	const errors = new Map<string, { scope: string; detail: string }>();
+	for (const r of new Set([...perKind, ...resolutions])) {
+		for (const x of r.issues) {
+			// A failed destination or branch inventory read leaves the task's Git inspection incomplete.
+			const unreadableGit = x.check === "integration-unavailable" && x.attempt === null;
+			if (unreadableGit || ["source-unavailable", "source-unsupported", "request-input-unreadable"].includes(x.check)) {
+				const error = { scope: `task ${r.source.ref}`, detail: x.detail };
+				errors.set(JSON.stringify(error), error);
+			}
+		}
+	}
 	const head = await run("git", ["-C", d.bandRoot, "rev-parse", "HEAD"], d.bandRoot);
 	const version = await run(d.tasksBin, ["--version"], d.bandRoot);
 	const admission = admissionView(
@@ -116,7 +120,7 @@ export async function runSweep(
 		store,
 		resolutions,
 		cap: policy.tasks.reviewCap,
-		errors,
+		errors: [...errors.values()],
 	});
 	return { report, exitCode: exitStatus(report) };
 }

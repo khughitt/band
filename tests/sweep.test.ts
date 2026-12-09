@@ -59,7 +59,7 @@ const opted = (over: Partial<TaskFacts> = {}, o: Partial<OptedIn> = {}): OptedIn
 const snap = (over: Partial<ProjectSnapshot> = {}): ProjectSnapshot => ({
 	prefix: "tst",
 	root: "/r",
-	openCount: 1,
+	notOptedIn: 1,
 	ready: { "code-xs": ["tst-1"] },
 	haltIds: [],
 	projectRefusal: null,
@@ -386,10 +386,10 @@ describe("buildReport", () => {
 		kinds: ["code-xs"],
 		projects: ["tst"],
 	};
-	it("decides each opted-in task per kind and counts the rest", () => {
+	it("decides each opted-in task per kind and reports the project's count", () => {
 		const other = { ...retryKind, name: "code-s" };
 		const p = snap({
-			openCount: 5,
+			notOptedIn: 4,
 			optedIn: [
 				opted(),
 				opted({}, { kind: other, request: buildRequest({ ref: "tst-1", action: "code-s", title: "Fix", body: "b" }) }),

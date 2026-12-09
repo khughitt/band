@@ -13,10 +13,11 @@ facts reported here; [policy](policy.md) owns the policy and kinds.
 
 A task opts into a kind by carrying the tag `band-<kind>` (`band-code-xs` for
 `kinds/code-xs.toml`, `band-curation-proposal` and `band-curation-revision` for the
-document kinds [proposals](proposals.md) describes); the tag selects work and grants nothing. `band sweep [--policy <path>] [--project
-<prefix>]...` covers every `kinds/*.toml` in the band checkout and every project in the
-policy's `projects`, or the named subset. A task tagged for two kinds gets a decision
-for each. Use `--policy` to read a trial policy with the current tasks registry.
+document kinds [proposals](proposals.md) describes). The tag selects work and grants nothing.
+`band sweep [--policy <path>] [--project <prefix>]...` covers kinds that declare
+`source = "tasks"`. It scans each selected project once, defaulting to all projects
+in the policy. A task tagged for two kinds gets a decision for each.
+Use `--policy` to read a trial policy with the current tasks registry.
 Relative paths resolve from the caller's working directory.
 
 ## What the sweep reads
@@ -52,7 +53,7 @@ these effects:
 - Adds an `unknown` reason to each affected task, so it is never a `candidate`: `tasks
   show` (`task-unreadable`), the halt list (`halt`), the ready set (`ready`), the project
   checks (`project-checks-unreadable`), a local linked document (`request-input-unreadable`).
-- Nulls a count: `tasks list --project` sets only `not_opted_in` to null. The attempts
+- A failed open-task list or any failed kind-tag list sets `not_opted_in` to null. The attempts
   root or an attempt log makes `review` a lower bound, so each task with a readable
   resolution gets `review-capacity-unknown`.
 - A resolution with `source-unavailable`, `source-unsupported` or
@@ -157,7 +158,7 @@ stdout carries one indented JSON object:
 | --- | --- |
 | `snapshot` | `at` (ISO time), `band_commit` and `tasks_version` (null when unreadable), `policy_digest`, `attempts_root`, `kinds` (names), `projects` (prefixes swept) |
 | `review` | the review count above |
-| `projects[]` | `prefix`, `root` (empty when its lookup failed), `not_opted_in` (open tasks without an opt-in, null when unlisted), `errors` (strings) |
+| `projects[]` | `prefix`, `root` (empty when its lookup failed), `not_opted_in` (open tasks without an opt-in, null if the open list or any tag list failed), `errors` (strings) |
 | `decisions[]` | one per opted-in task and kind (below) |
 | `errors[]` | `{scope, detail}`, scope `attempts`, `attempt:<id>` or `task <ref>` |
 
@@ -173,19 +174,20 @@ or null). [Observations](resolution-records.md#observations) defines the `retry`
 
 Exit 0: the sweep completed; every decision, `unknown` included, is normal output.
 Exit 1: the report is printed, but `errors` or some project's `errors` is non-empty.
-Exit 2: a usage, policy, kind or `--no-fetch` failure ([Failures](#failures)).
+Exit 2: the sweep could not produce a report ([Failures](#failures)).
 
 ## Failures
 
 - Exit 2, nothing on stdout: an unknown option; a `--project` outside the policy
   (`not in the policy's projects: <p>`); no policy file (`no policy at <path>`); a
-  policy or kind the loader rejects; a tasks that rejects `--no-fetch` at any read.
+  policy or kind the loader rejects; an unreadable kinds directory; missing Tasks
+  or failed registry discovery; a rejected, timed-out or unexpected `--no-fetch` probe,
+  or an unsupported flag at any read.
 - Exit 1, report printed: an unreadable project root, task list, halt list, ready set,
   tag list, task, project check or local linked document; an unreadable attempts root
   or attempt log, or one without a readable `created` event; a resolution with
-  `source-unavailable`, `source-unsupported` or `request-input-unreadable`.
-- Exit 1, no report: any other error, such as a probe answer other than `invalid_id`,
-  printed as `band: <message>` on stderr.
+  `source-unavailable`, `source-unsupported`, `request-input-unreadable` or a failed
+  Git destination or branch inventory read.
 
 Known gaps: the attempt store is this host's, so attempts on other hosts are seen only
 through what the source records; the count is a snapshot, not a reservation; the

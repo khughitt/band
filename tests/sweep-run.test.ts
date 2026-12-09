@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bandEnv } from "../src/environment.ts";
+import { shQuote, which } from "../src/environment.ts";
 import { EventLog } from "../src/events.ts";
 import { readResolutions } from "../src/resolve.ts";
 import { SweepUsageError, runSweep } from "../src/sweep-run.ts";
@@ -61,6 +61,82 @@ function tracedBins(): { bin: string; log: string; sentinel: string; path: strin
 }
 
 describe("runSweep", () => {
+	it("scans a repeated project only once", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", [...OPT, "--tag", "band-curation-proposal"]);
+		await addTask(p, "other");
+		const { report } = await runSweep({ policyPath: policyFile([p.prefix]), projects: [p.prefix, p.prefix] }, deps(p));
+		expect(report.snapshot.projects).toEqual([p.prefix]);
+		expect(report.projects).toMatchObject([{ prefix: p.prefix, not_opted_in: 1 }]);
+		expect(report.decisions.map((d) => [d.ref, d.action])).toEqual([
+			[id, "code-xs"],
+			[id, "curation-proposal"],
+		]);
+	});
+	it("discovers task kinds by their declared source", async () => {
+		const p = await makeProject();
+		const dir = join(p.root, "kinds");
+		mkdirSync(dir);
+		writeFileSync(join(dir, "other.toml"), readFileSync("kinds/artifact-review.toml"));
+		writeFileSync(join(dir, "renamed.toml"), readFileSync("kinds/code-xs.toml"));
+		const { report, exitCode } = await runSweep(
+			{ policyPath: policyFile([p.prefix]), projects: [] },
+			deps(p, { bandRoot: p.root }),
+		);
+		expect(exitCode).toBe(0);
+		expect(report.snapshot.kinds).toEqual(["code-xs"]);
+	});
+	it("reports an unknown count when a tag list fails and keeps other kinds' decisions", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", OPT);
+		const bin = join(p.env.HOME, "tasks");
+		writeFileSync(
+			bin,
+			`#!/bin/sh\ncase "$*" in "list --project tst --tag band-curation-proposal") echo 'tag list failed' >&2; exit 1;; esac\nexec '${TASKS_BIN}' "$@"\n`,
+			{ mode: 0o755 },
+		);
+		const { report, exitCode } = await runSweep(
+			{ policyPath: policyFile([p.prefix]), projects: [] },
+			deps(p, { tasksBin: bin }),
+		);
+		expect(exitCode).toBe(1);
+		expect(report.projects[0].errors.join(" ")).toContain("tag list failed");
+		expect(report.projects[0].not_opted_in).toBeNull();
+		expect(report.decisions.map((row) => row.ref)).toEqual([id]);
+	});
+	it("reports an unreadable Git destination once across kinds", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", [...OPT, "--tag", "band-curation-proposal"]);
+		execFileSync("git", ["branch", "-m", "topic"], { cwd: p.root, env: p.env });
+		const { report, exitCode } = await runSweep({ policyPath: policyFile([p.prefix]), projects: [] }, deps(p));
+		expect(report.errors).toEqual([{ scope: `task ${id}`, detail: expect.stringMatching(/Git destination/) }]);
+		expect(exitCode).toBe(1);
+	});
+	it("retains the first kind's Git read error when the next kind succeeds", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", [...OPT, "--tag", "band-curation-proposal"]);
+		const bin = join(p.env.HOME, "bin");
+		mkdirSync(bin);
+		const marker = shQuote(join(bin, "failed-once"));
+		writeFileSync(
+			join(bin, "git"),
+			`#!/bin/sh
+case " $* " in
+  *" for-each-ref "*) if [ ! -e ${marker} ]; then touch ${marker}; exit 1; fi ;;
+esac
+exec ${shQuote(which("git", p.env.PATH))} "$@"
+`,
+			{ mode: 0o755 },
+		);
+		const { report, exitCode } = await runSweep(
+			{ policyPath: policyFile([p.prefix]), projects: [] },
+			deps(p, { env: { ...p.env, PATH: `${bin}:${p.env.PATH}` } }),
+		);
+		const gitIssues = report.decisions.map((d) => d.reasons.some((r) => r.check === "integration-unavailable"));
+		expect(gitIssues).toEqual([true, false]);
+		expect(report.errors).toEqual([{ scope: `task ${id}`, detail: expect.stringMatching(/Git destination/) }]);
+		expect(exitCode).toBe(1);
+	});
 	it("reports a candidate with its request id and counts the rest", async () => {
 		const p = await makeProject();
 		const a = await addTask(p, "opted", OPT);
@@ -103,7 +179,7 @@ describe("runSweep", () => {
 			deps(p, {
 				tasksBin: t.bin,
 				attemptsRoot,
-				env: { ...process.env, ...p.env, PATH: `${t.path}:${process.env.PATH}` },
+				env: { ...p.env, PATH: `${t.path}:${p.env.PATH}` },
 			}),
 		);
 		expect(report.decisions[0]).toMatchObject({ decision: "refused" });
@@ -238,8 +314,37 @@ describe("band sweep CLI", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(/Unknown option '--policy'/);
 	});
-	it("exits 2 without a policy and for a project outside it", () => {
-		const env = { ...bandEnv(process.env), XDG_CONFIG_HOME: tmpDir(), XDG_STATE_HOME: tmpDir() };
+	it.each([
+		["missing tasks executable", null, "tasks is not on PATH"],
+		["registry failure", 'echo "registry unavailable" >&2; exit 1', "registry unavailable"],
+		[
+			"unexpected probe answer",
+			'if [ "$1" = projects ]; then echo \'{"projects":[]}\'; else echo "{}"; fi',
+			"expected an invalid_id",
+		],
+		[
+			"unsupported flag",
+			'if [ "$1" = projects ]; then echo \'{"projects":[]}\'; else echo "unexpected argument --no-fetch" >&2; exit 2; fi',
+			"no --no-fetch read",
+		],
+	])("exits 2 without a report on %s", async (_name, script, message) => {
+		const p = await makeProject();
+		const binDir = join(p.env.HOME, "bin");
+		mkdirSync(binDir);
+		if (script) writeFileSync(join(binDir, "tasks"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+		const config = join(p.env.XDG_CONFIG_HOME, "band");
+		mkdirSync(config);
+		writeFileSync(join(config, "policy.toml"), readFileSync(policyFile([p.prefix])));
+		const r = spawnSync(process.execPath, [resolve("src/cli.ts"), "sweep"], {
+			env: { ...p.env, PATH: binDir },
+			encoding: "utf8",
+		});
+		expect(r.stderr).toContain(message);
+		expect(r.stdout).toBe("");
+		expect(r.status).toBe(2);
+	});
+	it("exits 2 without a policy and for a project outside it", async () => {
+		const { env } = await makeProject();
 		expect(spawnSync(resolve("bin/band"), ["sweep"], { env, encoding: "utf8" }).status).toBe(2);
 		mkdirSync(join(env.XDG_CONFIG_HOME, "band"));
 		writeFileSync(join(env.XDG_CONFIG_HOME, "band", "policy.toml"), readFileSync(policyFile(["tst"])));
@@ -253,7 +358,7 @@ describe("band sweep CLI", () => {
 		mkdirSync(join(p.env.XDG_CONFIG_HOME as string, "band"), { recursive: true });
 		writeFileSync(join(p.env.XDG_CONFIG_HOME as string, "band", "policy.toml"), readFileSync(policyFile([p.prefix])));
 		const r = spawnSync(resolve("bin/band"), ["sweep"], {
-			env: { ...bandEnv(process.env), ...p.env },
+			env: p.env,
 			encoding: "utf8",
 		});
 		expect(r.status).toBe(0);

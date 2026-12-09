@@ -51,8 +51,9 @@ repository hooks with `git config core.hooksPath .githooks`.
 Install [Tasks](https://github.com/khughitt/tasks#quick-start) and run this from
 the Band checkout after setup. It registers one disposable project in an empty
 configuration directory and asks Band whether its example task is a candidate.
-The sweep reads the registration and policy, needs no credentials and makes no
-model calls.
+Both `band sweep` and `band run` require a Tasks CLI that supports
+`show --no-fetch` and `doc --no-fetch`. The sweep reads the registration and
+policy, needs no credentials and makes no model calls.
 
 ```sh
 demo_dir=$(mktemp -d)
@@ -141,8 +142,10 @@ attempt. An attempt is supervised:
 - Band notes the verdict with a portable attempt reference and parks the task waiting on you.
   Merging and closing stay yours.
 
-`band sweep` prints one JSON report and only reads: it starts nothing, writes nothing,
-and runs no project code or document provider. A task opts in with the tag
+`band sweep` exits 0 for a complete report and 1 for a report with read errors.
+If setup fails, it exits 2 and prints the diagnostic on stderr without a report.
+It reads without launching an attempt, running project code or fetching linked documents.
+A task opts in with the tag
 `band-<kind>` (`band-code-xs`). `band resolve` records source-owned judgments,
 explicit single-use retry grants, supersession and current integration observations,
 and prints one JSON object: the subcommand's result, or the refused checks under `issues`.

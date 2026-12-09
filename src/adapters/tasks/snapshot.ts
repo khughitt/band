@@ -98,6 +98,7 @@ export async function projectSnapshot(i: SnapshotInput): Promise<ProjectSnapshot
 		}
 	};
 	const open = await tryRead("tasks list", () => i.tasks.listOpen(i.prefix));
+	let untagged = open === null ? null : new Set(open);
 	const haltIds = await tryRead("halt tasks", () => i.tasks.openHaltIds(i.prefix));
 	let projectRefusal: Refusal | null = null;
 	let projectCheckError: string | null = null;
@@ -123,7 +124,12 @@ export async function projectSnapshot(i: SnapshotInput): Promise<ProjectSnapshot
 		const ids = await tryRead(`tasks list --tag band-${kind.name}`, () =>
 			i.tasks.listTagged(i.prefix, `band-${kind.name}`),
 		);
-		for (const id of ids ?? []) {
+		if (ids === null) {
+			untagged = null;
+			continue;
+		}
+		for (const id of ids) {
+			untagged?.delete(id);
 			if (!details.has(id)) {
 				try {
 					details.set(id, await i.tasks.showNoFetch(id));
@@ -168,7 +174,7 @@ export async function projectSnapshot(i: SnapshotInput): Promise<ProjectSnapshot
 	return {
 		prefix: i.prefix,
 		root: i.root,
-		openCount: open?.length ?? null,
+		notOptedIn: untagged?.size ?? null,
 		ready,
 		haltIds,
 		projectRefusal,

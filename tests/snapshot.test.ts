@@ -50,12 +50,12 @@ const snapshot = (p: TestProject) =>
 const OPT = ["--process", "direct", "--size", "xs", "--complexity", "low", "--tag", "band-code-xs"];
 
 describe("projectSnapshot", () => {
-	it("reads opted-in tasks, the ready set and the open count", async () => {
+	it("reads opted-in tasks, the ready set and the count of other open tasks", async () => {
 		const p = await makeProject();
 		const a = await addTask(p, "opted", OPT);
 		await addTask(p, "not opted");
 		const s = await snapshot(p);
-		expect(s.openCount).toBe(2);
+		expect(s.notOptedIn).toBe(1);
 		expect(s.ready["code-xs"]).toContain(a);
 		expect(s.optedIn.map((o) => o.id)).toEqual([a]);
 		expect(s.optedIn[0].facts).toMatchObject({ id: a, status: "todo", complexity: "low", deferredUntil: null });
@@ -239,7 +239,7 @@ describe("shelf snapshot contract", () => {
 		const p = await makeProject({ prefix: "sci" });
 		p.tasks = shelfContract(p);
 		const s = await snapshot(p);
-		expect(s.openCount).toBe(3);
+		expect(s.notOptedIn).toBe(2);
 		expect(s.optedIn).toHaveLength(1);
 		const shelf = s.optedIn[0];
 		expect(shelf.facts?.status).toBe("shelved");

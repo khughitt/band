@@ -8,7 +8,7 @@ import { ARTIFACT_REVIEW_USAGE, artifactReviewMain, artifactReviewOptions } from
 import { DEVELOPMENT_USAGE, developmentMain } from "./commands/development.ts";
 import { REVISION_USAGE, revisionCancelMain, revisionResumeMain } from "./commands/revision.ts";
 import { scienceActionMain } from "./commands/science-action.ts";
-import { ConfigError, loadPolicy } from "./config.ts";
+import { loadPolicy } from "./config.ts";
 import { bandEnv, which } from "./environment.ts";
 import { harnessFactsReader } from "./facts.ts";
 import type { Overrides } from "./grant.ts";
@@ -17,8 +17,8 @@ import { type RecoveryDeps, recoverAll } from "./recovery.ts";
 import { publicationCapability, resolveMain } from "./resolve.ts";
 import { type RunDeps, bandRun } from "./run.ts";
 import { scopeSpawner, stopAttemptUnits } from "./scopes.ts";
-import { SweepUsageError, runSweep } from "./sweep-run.ts";
-import { NoFetchUnsupported, TasksCli, UnregisteredProjectError, runCommand } from "./tasks-cli.ts";
+import { runSweep } from "./sweep-run.ts";
+import { TasksCli, UnregisteredProjectError, runCommand } from "./tasks-cli.ts";
 
 const USAGE = `usage:
   band run <task-id> [--kind code-xs] [--retry <decision-id>] [--model provider/model] [--review-route NAME] [--base <rev>] [--review any-change] [--max-usd N] [--max-tokens N] [--max-wall-seconds N]
@@ -223,8 +223,8 @@ export async function cliMain(argv: string[], io: CliIo = {}): Promise<number> {
 			err(`band: no policy at ${policyPath}; copy policy.example.toml there and edit it`);
 			return 2;
 		}
-		const tasksBin = io.runDeps?.tasksBin ?? which("tasks", env.PATH ?? "");
 		try {
+			const tasksBin = io.runDeps?.tasksBin ?? which("tasks", env.PATH ?? "");
 			const nowFn = io.now;
 			const { report, exitCode } = await runSweep(
 				{ policyPath, projects },
@@ -240,11 +240,8 @@ export async function cliMain(argv: string[], io: CliIo = {}): Promise<number> {
 			out(JSON.stringify(report, null, 2));
 			return exitCode;
 		} catch (error) {
-			if (error instanceof SweepUsageError || error instanceof ConfigError || error instanceof NoFetchUnsupported) {
-				err(`band: ${error.message}`);
-				return 2;
-			}
-			throw error;
+			err(`band: ${(error as Error).message}`);
+			return 2;
 		}
 	}
 	if (command !== "run") {
