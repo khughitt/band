@@ -2,9 +2,9 @@ import { type DocumentLeft, documentInterruptedStep, documentLeft } from "./adap
 import { isDocumentAttempt } from "./attempts.ts";
 import type { Budget, Credential } from "./config.ts";
 import type { BandEvent } from "./events.ts";
+import type { DocumentSubject } from "./frozen-subject.ts";
 import type { LimitMark } from "./limits.ts";
 import type { LocalCheck, LocalEvidence } from "./local.ts";
-import type { DocumentSubject } from "./resolution-schema.ts";
 import type { Resolution } from "./resolution.ts";
 import {
 	detectDocumentProcedure,

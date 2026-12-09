@@ -25,10 +25,10 @@ import {
 } from "../config.ts";
 import { readDocument, sealFile } from "../document.ts";
 import type { BandEvent } from "../events.ts";
+import type { DocumentSubject } from "../frozen-subject.ts";
 import { type Grant, type RevisionGrant, isPiReviewGrant } from "../grant.ts";
 import { type LocalCheck, checkLocalQualification } from "../local.ts";
 import { canonicalJson } from "../request.ts";
-import type { DocumentSubject } from "../resolution-schema.ts";
 import type { SourceId } from "../resolution.ts";
 import { type ReviewResult, isBlockingReview, reviewEvent, runReview } from "../review.ts";
 import { projectRounds, reviewEventDigest, revisionRoundPaths } from "../revision/projection/index.ts";

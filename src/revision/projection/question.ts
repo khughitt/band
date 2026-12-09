@@ -2,8 +2,8 @@
 import { createHash } from "node:crypto";
 import { type AskedQuestion, isUuid, parseAsked, type relayQuestion } from "../../conversation/index.ts";
 import type { BandEvent } from "../../events.ts";
+import type { DocumentSubject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import type { DocumentSubject } from "../../resolution-schema.ts";
 
 export const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 

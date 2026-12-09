@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownedBytes } from "../../src/document.ts";
-import { parseSubject } from "../../src/resolution-schema.ts";
+import { parseSubject } from "../../src/frozen-subject.ts";
 import type { Spawner } from "../../src/scopes.ts";
 import { privateLocalSpawner } from "../context-comparison-local.ts";
 import type { scoreContextSlot } from "../context-comparison.ts";

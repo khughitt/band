@@ -11,9 +11,9 @@ import {
 } from "./adapters/tasks/resolution.ts";
 import { type Attempt, syncDirectoryEntries } from "./attempts.ts";
 import type { BandEvent } from "./events.ts";
+import type { Issue, Result } from "./frozen-subject.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
-import type { Issue, Result } from "./resolution-schema.ts";
 import {
 	type Decision,
 	type DecisionRef,

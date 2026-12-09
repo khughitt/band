@@ -29,9 +29,9 @@ import {
 } from "../conversation/index.ts";
 import { ownedBytes, readDocument } from "../document.ts";
 import type { BandEvent } from "../events.ts";
+import type { DocumentSubject } from "../frozen-subject.ts";
 import type { LockHandle } from "../lock.ts";
 import { canonicalJson } from "../request.ts";
-import type { DocumentSubject } from "../resolution-schema.ts";
 import { itemLockPath } from "../resolution-store.ts";
 import type { TaskDetail, TasksCli } from "../tasks-cli.ts";
 import {

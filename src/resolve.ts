@@ -19,10 +19,10 @@ import { loadKind, loadPolicy } from "./config.ts";
 import { ownedBytes, readDocument } from "./document.ts";
 import { type BandEvent, EventLog } from "./events.ts";
 import { parseObservationInput, recordObservation } from "./external-registration.ts";
+import { type DocumentSubject, type Issue, type Result, type Subject, parseSubject } from "./frozen-subject.ts";
 import { computeRetryGrant } from "./grant.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
-import { type DocumentSubject, type Issue, type Result, type Subject, parseSubject } from "./resolution-schema.ts";
 import { readRetryRecords, recordRetryDecision, repairPublication, tryItemLock } from "./resolution-store.ts";
 import { validateDecision } from "./resolution-validation.ts";
 import {

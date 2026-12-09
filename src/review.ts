@@ -6,10 +6,10 @@ import type { DiffShape } from "./adapters/tasks/change.ts";
 import { type ProviderConfig, observeProviderConfig, providerConfigChanges } from "./agent-dir.ts";
 import type { Attempt } from "./attempts.ts";
 import { parseClarificationPrompt } from "./conversation/index.ts";
+import type { CodeSubject, Subject } from "./frozen-subject.ts";
 import { type Grant, isPiReviewGrant } from "./grant.ts";
 import { type LocalEvidence, checkLocalQualification, isLocal } from "./local.ts";
 import { canonicalJson } from "./request.ts";
-import type { CodeSubject, Subject } from "./resolution-schema.ts";
 import type { EffortLookup, lookupReviewerEffort } from "./reviewer-effort/index.ts";
 import {
 	type Checked,

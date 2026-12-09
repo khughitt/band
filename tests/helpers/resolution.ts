@@ -1,4 +1,4 @@
-import type { Subject } from "../../src/resolution-schema.ts";
+import type { Subject } from "../../src/frozen-subject.ts";
 import type { Decision, IntegrationObservation, ResolutionInput } from "../../src/resolution.ts";
 
 export const ATTEMPT = "01K0000000000000000000000A";

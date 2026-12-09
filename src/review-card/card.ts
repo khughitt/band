@@ -14,8 +14,8 @@ import { hostname } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { syncDirectoryEntries } from "../attempts.ts";
 import { EventLog } from "../events.ts";
+import type { CodeSubject } from "../frozen-subject.ts";
 import { canonicalJson } from "../request.ts";
-import type { CodeSubject } from "../resolution-schema.ts";
 import { type Packet, readClaudeRecipe, readReviewPin, requireSealedReviewSnapshot } from "../runtime/index.ts";
 import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
 

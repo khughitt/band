@@ -4,7 +4,7 @@ import { resumePublication, startPublication } from "../../admission/index.ts";
 import { type Attempt, isDocumentAttempt, stateBeforeRecovery } from "../../attempts.ts";
 import { controlsSettled } from "../../capture.ts";
 import type { BandEvent } from "../../events.ts";
-import type { DocumentSubject } from "../../resolution-schema.ts";
+import type { DocumentSubject } from "../../frozen-subject.ts";
 import { projectRounds, readRevisionQuestion } from "../../revision/projection/index.ts";
 import { type TasksCli, prefixOf } from "../../tasks-cli.ts";
 import type { Outcome } from "../../verdict.ts";

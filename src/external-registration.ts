@@ -11,10 +11,10 @@ import {
 } from "./adapters/tasks/resolution.ts";
 import { type Attempt, createAttempt, isDocumentAttempt } from "./attempts.ts";
 import { EventLog } from "./events.ts";
+import type { CodeSubject, Result } from "./frozen-subject.ts";
 import { ulid } from "./ids.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
-import type { CodeSubject, Result } from "./resolution-schema.ts";
 import { tryItemLock } from "./resolution-store.ts";
 import {
 	type ArtifactManifest,

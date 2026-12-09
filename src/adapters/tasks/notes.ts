@@ -1,7 +1,7 @@
 import type { Attempt } from "../../attempts.ts";
 import type { BandEvent } from "../../events.ts";
+import type { DocumentSubject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import type { DocumentSubject } from "../../resolution-schema.ts";
 import { type UnreviewedDraft, detectDocumentProcedure, projectRounds } from "../../revision/projection/index.ts";
 import type { TasksCli } from "../../tasks-cli.ts";
 import type { Outcome } from "../../verdict.ts";

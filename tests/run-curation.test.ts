@@ -10,7 +10,7 @@ import { readRequest } from "../src/adapters/tasks/snapshot.ts";
 import { readAttemptSummaries } from "../src/attempts.ts";
 import { type DocumentKind, documentProducerOf, loadKind } from "../src/config.ts";
 import { type Recheck, curationBrief, curationPacket, freezeInput } from "../src/curation/index.ts";
-import type { DocumentSubject } from "../src/resolution-schema.ts";
+import type { DocumentSubject } from "../src/frozen-subject.ts";
 import { activeDecisions } from "../src/resolution.ts";
 import { resolveMain } from "../src/resolve.ts";
 import { type RunOptions, bandRun } from "../src/run.ts";

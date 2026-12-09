@@ -3,8 +3,8 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rea
 import { join } from "node:path";
 import { captureCommand } from "../../capture.ts";
 import type { EventLog } from "../../events.ts";
+import type { CodeSubject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import type { CodeSubject } from "../../resolution-schema.ts";
 import type { Run } from "../../tasks-cli.ts";
 import { checkFreshness } from "./integration.ts";
 import { defaultBranch } from "./workspace.ts";

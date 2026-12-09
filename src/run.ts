@@ -57,6 +57,7 @@ import {
 } from "./curation/index.ts";
 import { bandEnv, insideScope, which, workEnv, writeTasksShim } from "./environment.ts";
 import type { FactEntry } from "./facts.ts";
+import type { CodeSubject, Issue } from "./frozen-subject.ts";
 import { type Grant, type Overrides, computeGrant, computeRetryGrant, kindDigest } from "./grant.ts";
 import { shortId } from "./ids.ts";
 import type { LockHandle } from "./lock.ts";
@@ -65,7 +66,6 @@ import { preflight } from "./preflight.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
 import { canonicalJson } from "./request.ts";
-import type { CodeSubject, Issue } from "./resolution-schema.ts";
 import { consumeRetry, tryItemLock } from "./resolution-store.ts";
 import {
 	type Decision,

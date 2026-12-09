@@ -19,8 +19,8 @@ import {
 import { createAttempt } from "../src/attempts.ts";
 import { bandEnv } from "../src/environment.ts";
 import type { BandEvent } from "../src/events.ts";
+import type { DocumentSubject } from "../src/frozen-subject.ts";
 import { tryLock } from "../src/lock.ts";
-import type { DocumentSubject } from "../src/resolution-schema.ts";
 import { tryItemLock } from "../src/resolution-store.ts";
 import type { TaskShow, TasksCli } from "../src/tasks-cli.ts";
 import { attemptProcess } from "./helpers/attempt-process.ts";

@@ -3,8 +3,6 @@ import { confirmedStartEvents } from "./admission/claim.ts";
 import { type AttemptStore, type AttemptSummary, isDocumentAttempt } from "./attempts.ts";
 import { BUDGET_DIMS, type Budget, type Kind, type RouteBinding, type SourcePolicy } from "./config.ts";
 import type { BandEvent } from "./events.ts";
-import { computeRetryGrant } from "./grant.ts";
-import { canonicalJson } from "./request.ts";
 import {
 	type CodeSubject,
 	type Issue,
@@ -26,7 +24,9 @@ import {
 	portable,
 	string,
 	subject,
-} from "./resolution-schema.ts";
+} from "./frozen-subject.ts";
+import { computeRetryGrant } from "./grant.ts";
+import { canonicalJson } from "./request.ts";
 import type { Finding, Unverified } from "./review.ts";
 import { type UnreviewedDraft, projectRounds } from "./revision/projection/index.ts";
 import type { ReviewFact } from "./sweep.ts";

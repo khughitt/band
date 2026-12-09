@@ -27,10 +27,10 @@ import { type Proposal, type Recheck, freezeInput, proposalDocument } from "../s
 import { sealFile } from "../src/document.ts";
 import { bandEnv } from "../src/environment.ts";
 import { type BandEvent, EventLog } from "../src/events.ts";
+import type { DocumentSubject } from "../src/frozen-subject.ts";
 import type { RevisionGrant } from "../src/grant.ts";
 import { type Recovered, recoverOne } from "../src/recovery.ts";
 import { canonicalJson } from "../src/request.ts";
-import type { DocumentSubject } from "../src/resolution-schema.ts";
 import { type Decision, activeDecisions } from "../src/resolution.ts";
 import { type ResolutionReport, resolveMain } from "../src/resolve.ts";
 import {

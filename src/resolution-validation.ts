@@ -1,6 +1,6 @@
 import { isDocumentAttempt } from "./attempts.ts";
+import type { Result, Subject } from "./frozen-subject.ts";
 import { canonicalJson } from "./request.ts";
-import type { Result, Subject } from "./resolution-schema.ts";
 import {
 	type Decision,
 	type ResolutionInput,

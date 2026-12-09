@@ -1,7 +1,7 @@
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { CodeSubject, Result, Subject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import type { CodeSubject, Result, Subject } from "../../resolution-schema.ts";
 import {
 	type Decision,
 	type DecisionRef,

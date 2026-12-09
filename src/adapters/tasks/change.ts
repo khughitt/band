@@ -3,8 +3,8 @@ import { closeSync, fsyncSync, mkdtempSync, openSync, rmSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { Attempt } from "../../attempts.ts";
+import type { CodeSubject, Result } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import type { CodeSubject, Result } from "../../resolution-schema.ts";
 import type { SourceId } from "../../resolution.ts";
 import type { Run } from "../../tasks-cli.ts";
 import type { Workspace } from "./workspace.ts";
