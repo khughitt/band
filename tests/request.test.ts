@@ -9,8 +9,8 @@ const id = (o: Partial<Parameters<typeof buildRequest>[0]> = {}): string => {
 };
 
 describe("request identity", () => {
-	it("is req- and a sha256 digest", () => {
-		expect(id()).toMatch(/^req-[0-9a-f]{64}$/);
+	it("preserves the request identity for the existing request shape", () => {
+		expect(id()).toBe("req-9e0da78ccd4dcac4bda7ed5900db0f152f1b8583ef1548453935a1f53b4ca142");
 	});
 	it("ignores trailing whitespace and carriage returns on each line", () => {
 		expect(id({ body: "Do it.  \r\nCheck it.\t" })).toBe(id());
@@ -59,6 +59,19 @@ describe("request identity", () => {
 		expect(canonicalJson({ b: 1, a: { d: [2, { f: 1, e: 0 }], c: undefined } })).toBe(
 			'{"a":{"d":[2,{"e":0,"f":1}]},"b":1}',
 		);
+	});
+	it.each([
+		{ label: "an undefined entry", value: [undefined, 1], expected: "[null,1]" },
+		{ label: "a single undefined entry", value: [undefined], expected: "[null]" },
+		{ label: "a sparse slot", value: new Array<unknown>(1), expected: "[null]" },
+		{ label: "an empty array", value: [], expected: "[]" },
+		{
+			label: "nested arrays",
+			value: { z: [[undefined], new Array<unknown>(1)], b: undefined, a: [] },
+			expected: '{"a":[],"z":[[null],[null]]}',
+		},
+	])("serializes $label as $expected", ({ value, expected }) => {
+		expect(canonicalJson(value)).toBe(expected);
 	});
 });
 

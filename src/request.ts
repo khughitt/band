@@ -36,9 +36,15 @@ export function normalizeBody(body: string): string {
 		.join("\n");
 }
 
-/** Sorted keys at every depth and no insignificant whitespace; undefined fields are omitted. */
+/** Sorted keys, no insignificant whitespace, omitted undefined fields, and null for undefined array slots. */
 export function canonicalJson(value: unknown): string {
-	if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+	if (Array.isArray(value)) {
+		const entries = Array.from({ length: value.length }, (_, index) => {
+			const entry: unknown = value[index];
+			return entry === undefined ? "null" : canonicalJson(entry);
+		});
+		return `[${entries.join(",")}]`;
+	}
 	if (value !== null && typeof value === "object") {
 		const o = value as Record<string, unknown>;
 		const keys = Object.keys(o)
