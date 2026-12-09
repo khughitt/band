@@ -63,6 +63,7 @@ import { shortId } from "./ids.ts";
 import type { LockHandle } from "./lock.ts";
 import { type LoreSource, type SelectionPin, resolveLore, selectWorkerInstructions } from "./lore.ts";
 import { preflight } from "./preflight.ts";
+import { type LaunchReport, type Launcher, heldDetail, reportOf } from "./quiet-host.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
 import { canonicalJson } from "./request.ts";
@@ -125,6 +126,8 @@ export interface RunDeps {
 	inbox?: (attemptDir: string, route: string) => RevisionInbox;
 	/** Stops an attempt's units and verifies none is left (stopAttemptUnits); throws when it cannot. */
 	stopUnits: (attemptId: string, env: Record<string, string>) => Promise<string[]>;
+	/** Relay launch admission for the whole invocation (docs/attempts.md#quiet-host-holds). */
+	launch: Launcher;
 }
 export interface RunOptions {
 	taskId: string;
@@ -140,15 +143,18 @@ export interface RunOutcome {
 	verdict: Verdict | null;
 	reportPath: string | null;
 	detail?: string;
-	exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 130;
+	exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 130;
 	recovered: Recovered[];
+	/** The invocation's quiet-host launch, when Relay admitted it or could not tell. */
+	launch?: LaunchReport;
 }
-type Outcome = Omit<RunOutcome, "recovered">;
+type Outcome = Omit<RunOutcome, "recovered" | "launch">;
 
 /** Item admission precedes all attempt locks; execution releases it once workspace effects are recorded. */
 export async function bandRun(o: RunOptions, d: RunDeps): Promise<RunOutcome> {
 	let item: LockHandle | null = null;
 	let recovered: Recovered[] = [];
+	let report: LaunchReport | undefined;
 	try {
 		const source = { kind: "tasks", project: prefixOf(o.taskId), ref: o.taskId };
 		item = tryItemLock(d.attemptsRoot, source);
@@ -186,10 +192,28 @@ export async function bandRun(o: RunOptions, d: RunDeps): Promise<RunOutcome> {
 				recovered,
 				detail: `startup recovery failed: ${failed.map((r) => `${r.id}: ${r.error}`).join("; ")}`,
 			};
+		const launch = await d.launch.enter(`band run ${o.taskId}${o.kind ? ` --kind ${o.kind}` : ""}`);
+		if (launch.state === "held")
+			return {
+				attemptId: null,
+				ended: "held",
+				verdict: null,
+				reportPath: null,
+				detail: heldDetail(launch),
+				exitCode: 6,
+				recovered,
+			};
+		if (launch.state === "refused") return { ...refused(`quiet-host: ${launch.code}`), recovered };
+		if (launch.state === "cancelled") return { ...cancelledAtStart, recovered };
 		let admitted: { store: AdmissionStore; ref: ReservationRef } | undefined;
-		const result = await attempt(o, d, source, item, (store, ref) => {
-			admitted = { store, ref };
-		});
+		let result: Outcome;
+		try {
+			result = await attempt(o, d, source, item, (store, ref) => {
+				admitted = { store, ref };
+			});
+		} finally {
+			report = reportOf(launch, await d.launch.leave(launch.id));
+		}
 		item.release();
 		if (admitted && result.ended !== "unfinished" && result.ended !== "waiting") {
 			try {
@@ -203,9 +227,9 @@ export async function bandRun(o: RunOptions, d: RunDeps): Promise<RunOutcome> {
 				result.detail = [result.detail, `admission settlement: ${messageOf(error)}`].filter(Boolean).join("; ");
 			}
 		}
-		return { ...result, recovered };
+		return { ...result, recovered, launch: report };
 	} catch (error) {
-		return { ...refused(`admission: ${messageOf(error)}`), recovered };
+		return { ...refused(`admission: ${messageOf(error)}`), recovered, ...(report ? { launch: report } : {}) };
 	} finally {
 		item?.release();
 	}
@@ -219,6 +243,15 @@ const refused = (detail: string): Outcome => ({
 	detail,
 	exitCode: 2,
 });
+
+const cancelledAtStart: Outcome = {
+	attemptId: null,
+	ended: "cancelled",
+	verdict: null,
+	reportPath: null,
+	detail: "quiet-host: cancelled during launch admission",
+	exitCode: 130,
+};
 
 const messageOf = (error: unknown): string =>
 	error instanceof AggregateError

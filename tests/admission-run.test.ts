@@ -40,7 +40,7 @@ import { bandRun } from ${JSON.stringify(pathToFileURL(resolve("src/run.ts")).hr
 import { existsSync, writeFileSync } from "node:fs";
 const input=${JSON.stringify({ taskId: ids[index], kind: "code-xs", policyPath, overrides: { model: "openrouter/fake-worker" } })};
 const d=${JSON.stringify({ env: deps.env, bandRoot: deps.bandRoot, attemptsRoot: deps.attemptsRoot, pi: deps.pi, tasksBin: deps.tasksBin, globalInstructions: deps.globalInstructions, loreSource: deps.loreSource, trialsDir: null, graceMs: 500 })};
-const result=await bandRun({...input,signal:new AbortController().signal},{...d,stopUnits:async()=>[],readFact:async()=>{
+const result=await bandRun({...input,signal:new AbortController().signal},{...d,stopUnits:async()=>[],launch:{enter:async()=>({state:"admitted",id:"00000000-0000-4000-8000-000000000001"}),leave:async()=>"ended: left"},readFact:async()=>{
 writeFileSync(${JSON.stringify(marker)},"entered");
 const until=Date.now()+20000;
 while (!existsSync(${JSON.stringify(release)}) && Date.now()<until) await new Promise(r=>setTimeout(r,20));

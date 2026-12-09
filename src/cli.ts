@@ -13,6 +13,7 @@ import { bandEnv, which } from "./environment.ts";
 import { harnessFactsReader } from "./facts.ts";
 import type { Overrides } from "./grant.ts";
 import { loreLauncher } from "./lore.ts";
+import { launchEnv, relayLauncher } from "./quiet-host.ts";
 import { type RecoveryDeps, recoverAll } from "./recovery.ts";
 import { publicationCapability, resolveMain } from "./resolve.ts";
 import { type RunDeps, bandRun } from "./run.ts";
@@ -73,6 +74,7 @@ async function deps(env: NodeJS.ProcessEnv): Promise<RunDeps> {
 		trialsDir,
 		bandRoot,
 		stopUnits: stopAttemptUnits,
+		launch: relayLauncher({ relayBin: null, env: launchEnv(env), pid: process.pid }),
 	};
 }
 

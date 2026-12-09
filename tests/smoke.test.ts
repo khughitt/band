@@ -7,6 +7,7 @@ import { EventLog } from "../src/events.ts";
 import { bandRun } from "../src/run.ts";
 import { plainSpawner } from "../src/scopes.ts";
 import { FAKE_PI } from "./helpers/fake-pi.ts";
+import { recordingLauncher } from "./helpers/launch.ts";
 import { fixtureLore } from "./helpers/lore.ts";
 import { clean, facts, hello, neutralReviewEffort } from "./helpers/run.ts";
 import { TASKS_BIN } from "./helpers/tasks-project.ts";
@@ -113,6 +114,7 @@ FAKE_PI_SCRIPTS = true
 			globalInstructions: global,
 			loreSource: fixtureLore(p.env, global),
 			trialsDir: null,
+			launch: recordingLauncher(),
 			bandRoot: resolve("."),
 			stopUnits: async () => [],
 		},

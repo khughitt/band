@@ -1,4 +1,3 @@
-/** Private registry, fossilized slug input and local-only grants for the comparison. */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +6,8 @@ import { loadPolicy } from "../../src/config.ts";
 import type { FactEntry } from "../../src/facts.ts";
 import { type LoreSource, type SelectionPin, selectWorkerInstructions } from "../../src/lore.ts";
 import type { ProviderRef } from "../../src/provider.ts";
+/** Private registry, fossilized slug input and local-only grants for the comparison. */
+import { relayLauncher } from "../../src/quiet-host.ts";
 import {
 	type LocalArm,
 	PAIR_BUDGET,
@@ -283,6 +284,7 @@ interactive_reserve = 0
 				attemptsRoot,
 				graceMs: 10_000,
 				trialsDir: null,
+				launch: relayLauncher({ relayBin: null, env, pid: process.pid }),
 				stopUnits: async () => [],
 				profile: async () => slugCase.profile,
 				readFact: async (name) => i.facts[name] ?? null,
