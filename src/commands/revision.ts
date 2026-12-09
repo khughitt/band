@@ -1,4 +1,3 @@
-/** Attended `band resume <attempt>` and `band cancel <attempt>` commands for document-revision/1 attempts. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -26,6 +25,8 @@ import { EventLog } from "../events.ts";
 import { type Overrides, computeGrant, kindDigest } from "../grant.ts";
 import { checkLocalQualification } from "../local.ts";
 import { type LockHandle, tryLock } from "../lock.ts";
+/** Attended `band resume <attempt>` and `band cancel <attempt>` commands for document-revision/1 attempts. */
+import { heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
 import { recoverOne, settleRecordedReservation, userFileChanges } from "../recovery.ts";
 import { renderReport } from "../report.ts";
 import { canonicalJson } from "../request.ts";
@@ -258,6 +259,7 @@ async function reportRevisionTerminal(i: {
 	return { ok: true };
 }
 
+/** One quiet-host launch spans the whole resume: its claim reacquisition and round 2 (docs/attempts.md#quiet-host-holds). */
 export async function revisionResumeMain(
 	args: string[],
 	ctx: RevisionCommandContext,
@@ -266,6 +268,33 @@ export async function revisionResumeMain(
 		return { exitCode: 2, output: { status: "refused", check: "invalid-input", detail: REVISION_USAGE.trim() } };
 	}
 	const attemptId = args[0];
+	const launcher =
+		ctx.runDeps?.launch ??
+		relayLauncher({ relayBin: ctx.runDeps?.relayBin ?? null, env: launchEnv(ctx.env), pid: process.pid });
+	const launch = await launcher.enter(`band resume ${attemptId}`);
+	if (launch.state === "held")
+		return { exitCode: 7, output: { attemptId, status: "held", detail: heldDetail(launch) } };
+	if (launch.state === "refused")
+		return { exitCode: 2, output: { attemptId, status: "refused", check: "quiet-host", detail: launch.code } };
+	if (launch.state === "cancelled")
+		return {
+			exitCode: 130,
+			output: { attemptId, status: "cancelled", detail: "quiet-host: cancelled during launch admission" },
+		};
+	let leave: string | undefined;
+	let result: { exitCode: number; output: unknown };
+	try {
+		result = await resumeAttempt(attemptId, ctx);
+	} finally {
+		leave = await launcher.leave(launch.id);
+	}
+	return { ...result, output: { ...(result.output as object), launch: reportOf(launch, leave) } };
+}
+
+async function resumeAttempt(
+	attemptId: string,
+	ctx: RevisionCommandContext,
+): Promise<{ exitCode: number; output: unknown }> {
 	if (!existsSync(ctx.policyPath)) {
 		return {
 			exitCode: 2,

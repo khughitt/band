@@ -347,7 +347,9 @@ two upon settlement. When round 1's bound review is blocking (`P1`, `P2` or `unv
   granted Relay inbox route (`expiresAt = askedAt + 7d`, `artifact` pinned to
   `proposal-1.json`), releases its process locks and returns `ended: "waiting"` without a
   `verdict` or `ended` event while holding execution and review capacity.
-- `band resume <attempt-id>` rechecks the unchanged semantic request, policy, grant and
+- `band resume <attempt-id>` first asks [quiet-host launch admission](attempts.md#quiet-host-holds)
+  for the whole resume (`status: "held"`, exit 7, when a hold withholds it). It then
+  rechecks the unchanged semantic request, policy, grant and
   earlier cutoff (`min(deadlineMs, expiresAt)`). While unanswered it returns `waiting`.
   Once answered in Relay, it settles the answer locally before `take`, replies to the
   linked Tasks decision (transitioning the task to an intermediate `agent` park with

@@ -1,3 +1,4 @@
+import type { LaunchReport } from "../quiet-host.ts";
 // The JSON every development command prints: one attempt's outcome.
 import type { StartUse } from "./audit.ts";
 import type { DevelopmentCandidate, ReceiptPin } from "./receipts.ts";
@@ -24,9 +25,12 @@ export type DevelopmentResult = {
 		| "idle"
 		| "cancelled"
 		| "declined"
+		| "held"
 		| null;
 	detail: string | null;
 	delegation: DelegationResult | null;
+	/** The run's quiet-host launch, when Relay admitted it or could not tell. */
+	launch?: LaunchReport;
 };
 
 export function developmentResult(overrides: Partial<DevelopmentResult> = {}): DevelopmentResult {

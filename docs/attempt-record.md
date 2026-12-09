@@ -157,7 +157,8 @@ reach; `recovery-started` makes it `recovering` and `ended` makes it `ended`.
 | `external-registered` | `band resolve record` registered an external fix | none |
 
 `band run` also reports, never as an `ended` event, `waiting` with exit 0 when a
-`document-revision/1` round-1 clarification parks on the user for `band resume`, `unfinished` with exit 4 (a write
+`document-revision/1` round-1 clarification parks on the user for `band resume`, `held` with exit 7 when a
+[quiet-host hold](attempts.md#quiet-host-holds) withholds the launch (no attempt exists), `unfinished` with exit 4 (a write
 to the task failed), 5 (stopping units failed after the park) or 1 (an unexpected
 error, or failed recovery of the task's earlier attempts), and `retry-consumed` with
 exit 2; usage errors, a missing policy and `item-locked` exit 2.

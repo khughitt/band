@@ -13,6 +13,7 @@ import {
 	reconcileDevelopment,
 	runDevelopment,
 } from "../development/index.ts";
+import { type Launcher, heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
 
 export const DEVELOPMENT_USAGE = `  band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> [--fail-after-bundle]
   band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> --delegation <id> --grant-digest <sha256> -- <actor argv...>
@@ -40,7 +41,7 @@ function requireUniqueOptions(tokens: readonly { kind: string; name?: string }[]
 	}
 }
 
-async function developmentRun(args: string[], stateRoot: string): Promise<DevelopmentResult> {
+async function developmentRun(args: string[], stateRoot: string, launcher: Launcher): Promise<DevelopmentResult> {
 	// Everything after the first `--` is the granted command, passed to Autonomy untouched.
 	const split = args.indexOf("--");
 	const options = split === -1 ? args : args.slice(0, split);
@@ -69,12 +70,21 @@ async function developmentRun(args: string[], stateRoot: string): Promise<Develo
 		deadlineSeconds <= 0
 	)
 		throw new Error("select an absolute --autonomy, local --repository, full lowercase --base and positive --deadline");
+	const launch = await launcher.enter(
+		`band development run ${repository}${delegated ? ` --delegation ${delegation}` : ""}`,
+	);
+	if (launch.state === "held") return developmentResult({ reason: "held", detail: heldDetail(launch) });
+	if (launch.state === "refused") return developmentResult({ reason: "refused", detail: `quiet-host: ${launch.code}` });
+	if (launch.state === "cancelled")
+		return developmentResult({ reason: "cancelled", detail: "quiet-host: cancelled during launch admission" });
 	const controller = new AbortController();
 	const cancel = () => controller.abort();
 	process.on("SIGINT", cancel);
 	process.on("SIGTERM", cancel);
+	let leave: string;
+	let result: DevelopmentResult;
 	try {
-		return await runDevelopment(
+		result = await runDevelopment(
 			{
 				autonomy,
 				repository,
@@ -91,16 +101,23 @@ async function developmentRun(args: string[], stateRoot: string): Promise<Develo
 	} finally {
 		process.removeListener("SIGINT", cancel);
 		process.removeListener("SIGTERM", cancel);
+		leave = await launcher.leave(launch.id);
 	}
+	return { ...result, launch: reportOf(launch, leave) };
 }
 
-export async function developmentMain(args: string[], env: NodeJS.ProcessEnv): Promise<number> {
+/** `run` asks Relay launch admission first (docs/attempts.md#quiet-host-holds); the other commands start no work. */
+export async function developmentMain(
+	args: string[],
+	env: NodeJS.ProcessEnv,
+	launcher: Launcher = relayLauncher({ relayBin: null, env: launchEnv(env), pid: process.pid }),
+): Promise<number> {
 	const [command, ...rest] = args;
 	const stateRoot = developmentAttemptsRoot(env);
 	let result: DevelopmentResult;
 	try {
 		if (command === "run") {
-			result = await developmentRun(rest, stateRoot);
+			result = await developmentRun(rest, stateRoot, launcher);
 		} else if (command === "inspect" || command === "decline" || command === "reconcile") {
 			const options: ParseArgsOptionsConfig =
 				command === "decline" ? ({ "candidate-sha256": { type: "string" } } as const) : {};
@@ -135,6 +152,7 @@ export async function developmentMain(args: string[], env: NodeJS.ProcessEnv): P
 	if (reason === "unwired") return 4;
 	if (reason === "idle") return 5;
 	if (reason === "not-allocated") return 6;
+	if (reason === "held") return 7;
 	if (reason === "refused") return 2;
 	return result.eligible ? 0 : 1;
 }

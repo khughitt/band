@@ -25,7 +25,7 @@ async function withLauncher(answer: (id: string) => Admission, prepare?: (policy
 describe("band run under quiet-host launch admission", () => {
 	it("withholds a held launch: nothing starts, nothing is reserved, and it reports held", async () => {
 		const { result, calls, id } = await withLauncher(() => ({ state: "held", id: "x", holds: [HOLD] }));
-		expect(result, result.detail).toMatchObject({ ended: "held", exitCode: 6, attemptId: null });
+		expect(result, result.detail).toMatchObject({ ended: "held", exitCode: 7, attemptId: null });
 		expect(result.detail).toBe(`quiet-host-held: ${HOLD.id} until 2026-12-09T12:00:00.000Z`);
 		expect(result.launch).toBeUndefined();
 		expect(calls).toEqual([`enter x band run ${id} --kind code-xs`]);

@@ -98,6 +98,9 @@ export async function cliMain(argv: string[], io: CliIo = {}): Promise<number> {
 	if (command === "science-action") {
 		const result = await scienceActionMain(rest);
 		out(JSON.stringify(result));
+		if (result.state === "held") return 7;
+		if (result.state === "refused") return 2;
+		if (result.state === "cancelled") return 130;
 		return "failure" in result && (result.failure || result.exitCode !== 0) ? 1 : 0;
 	}
 	if (command === "development") return developmentMain(rest, env);

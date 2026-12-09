@@ -143,7 +143,7 @@ export interface RunOutcome {
 	verdict: Verdict | null;
 	reportPath: string | null;
 	detail?: string;
-	exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 130;
+	exitCode: 0 | 1 | 2 | 3 | 4 | 5 | 7 | 130;
 	recovered: Recovered[];
 	/** The invocation's quiet-host launch, when Relay admitted it or could not tell. */
 	launch?: LaunchReport;
@@ -200,7 +200,7 @@ export async function bandRun(o: RunOptions, d: RunDeps): Promise<RunOutcome> {
 				verdict: null,
 				reportPath: null,
 				detail: heldDetail(launch),
-				exitCode: 6,
+				exitCode: 7,
 				recovered,
 			};
 		if (launch.state === "refused") return { ...refused(`quiet-host: ${launch.code}`), recovered };

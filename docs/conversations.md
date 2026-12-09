@@ -126,4 +126,6 @@ After each envelope closes, the controller imports the store and uses a model-fr
 
 `band science-action resume DIR` checks the bound provider session and authenticated, sealed history. A stranded mutating tool needs a unique match on its original invocation, command and input digest. The recovered outcome goes to the worker before generation resumes. An open question instead uses `band science-action deliver DIR RELAY` with the existing relay inbox. Expired authority and disputed effects stop the launch. SIGTERM latches during startup, aborts active conversation work, and lets the harness flush and close within the envelope's grace period.
 
+Each science-action operation first asks [quiet-host launch admission](attempts.md#quiet-host-holds): a held operation prints `{state: "held", detail}` and exits 7 without touching the conversation, and an admitted or unknown one adds `launch` to its output and is left when the operation ends.
+
 The science-action CLI forwards SIGTERM and SIGINT through the active turn’s abort signal. A worker stopped while it queues recovered Science outcomes closes its harness before scheduling more work.

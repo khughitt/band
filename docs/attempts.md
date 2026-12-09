@@ -48,7 +48,8 @@ band recover
   exists ([proposals](proposals.md#kind-and-grant)).
 
 `band run` prints one JSON object (`attemptId`, `ended`, `verdict`, `reportPath`,
-`detail`, `exitCode`, `recovered`); [end reasons](attempt-record.md#end-reasons) give
+`detail`, `exitCode`, `recovered`, and `launch` once [launch admission](#quiet-host-holds)
+let it start); [end reasons](attempt-record.md#end-reasons) give
 its exit codes. Some exits print no JSON, only a message on stderr: usage errors
 (including a bad `--review`, `--review-route` or budget value), a missing policy and a
 failure to set up its dependencies (such as `tasks` or `pi` not found on `PATH`) exit 2,
@@ -97,7 +98,7 @@ and the receipt’s `sha256`. Use that SHA-256 to [decline the candidate](attemp
 
 | Command | Exit |
 | --- | --- |
-| Run | 0 eligible, 2 refused, 3 quarantined, 4 unwired, 5 idle (nothing to do, no candidate), 6 not allocated (a delegated start was used and Autonomy allocated no run), 130 cancelled, 1 unfinished or unverifiable |
+| Run | 0 eligible, 2 refused, 3 quarantined, 4 unwired, 5 idle (nothing to do, no candidate), 6 not allocated (a delegated start was used and Autonomy allocated no run), 7 held by a [quiet-host hold](#quiet-host-holds), 130 cancelled, 1 unfinished or unverifiable |
 | Inspect | 0 verified ended result, 2 invalid input, 1 unavailable, unfinished or unverifiable |
 | Reconcile | As run for the result it reaches; 2 for an unfinished supervised attempt, which it refuses |
 | Decline | 0 committed or exact replay, 2 invalid input, ineligible verified result or lock refusal, 1 unavailable, unfinished or unverifiable |
@@ -277,11 +278,49 @@ settings to disposable test directories. Its real tracker write is evidence
 for a Flows integrity check. The read-only Tasks wrapper exits 3 on the
 ordinary write command and is advisory.
 
+## Quiet-host holds
+
+A quiet-host hold (Relay's `docs/questions.md`,
+"Launch admission") quiets the host so one named session can run alone. Band is an
+optional consumer: before a command starts work that competes for the host it asks
+`relay quiet-host enter <launch-id> --pid <band pid> --label <text>`, and once that
+work has ended it sends `relay quiet-host leave <launch-id>`.
+
+- **Which commands.** `band run` (every kind), `band resume`, `band science-action`
+  (`start`, `resume`, `deliver`) and `band development run`. Each invocation is one
+  launch with a fresh UUID, entered before Band's own admission (the item lock and
+  recovery of `band run` come first) and before its first competing process, and left
+  in its outermost cleanup however the work ends, `waiting` included. Read-only and
+  recovery commands (`inspect`, `reconcile`, `recover`, `sweep`, `cancel`) ask
+  nothing. The operator scripts under `scripts/` start their own servers and
+  reviewers without asking; a `band run` they start asks as usual.
+- **Held.** An active hold withholds the launch: nothing starts and nothing is
+  reserved or claimed. The command reports `held` with each hold's id and expiry
+  (`quiet-host-held: <id> until <ISO time>, ...`) and exits 7. Band does not wait: run
+  the command again after the hold ends, which rechecks every hold and Band's own
+  admission, authority included.
+- **Unknown.** When Relay cannot tell (no service, a Relay without launch admission,
+  `relay` not on `PATH`, an unreadable reply) the work starts and the output says so:
+  `launch` carries `state: "unknown"` and its `cause`. Until quiet-host is switched on
+  every launch is unknown.
+- **Refused.** A refusal (`CAPACITY`, `BINDING_UNCONFIRMED`, `ID_CONFLICT`,
+  `INVALID_INPUT`) refuses the command at start with the code in its detail.
+- **Reported.** An admitted or unknown launch appears as `launch` in the command's
+  output: `id`, `state`, `cause` when unknown, and `leave` (`ended: left`, `not
+  admitted`, or why it is unknown). A failed `leave` is reported, not retried.
+
+Work admitted before a hold opened keeps running; Relay counts it as busy until it is
+left. The launcher is the Band process, so a killed Band (or a unit stop that failed)
+can leave scope units running after Relay ends the launch as `launcher gone`, until
+`band recover` stops them. Band passes Relay its own environment plus
+`RELAY_STATE_DIR`.
+
 ## Preflight
 
 Nothing is written to the source for this attempt before its claim. In order:
 
-1. Take the item lock and recover the task's unfinished attempts (as `band recover`).
+1. Take the item lock and recover the task's unfinished attempts (as `band recover`),
+   then ask [quiet-host launch admission](#quiet-host-holds).
 2. Read the task (`tasks show --no-fetch`), policy, retry grant, kind, request identity
    and the task file's blob in the records repository; create the attempt (`created`).
 3. Re-read the resolution (a changed task or request is `source-changed`) and assess
