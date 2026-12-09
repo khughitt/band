@@ -48,12 +48,17 @@ describe("packetEntry", () => {
 		const run = runCommand(p.env);
 		const r = await createWorkspace(p.root, "tst-r", "01J00000000000000000REVIEW", run, await freshBases(p.root, run));
 		if (!r.ok) throw new Error(r.detail);
-		writeFileSync(join(r.ws.path, "a.txt"), "committed\n");
-		execFileSync("git", ["-C", r.ws.path, "add", "a.txt"]);
-		execFileSync("git", ["-C", r.ws.path, "commit", "-q", "-m", "feat: a"]);
-		writeFileSync(join(r.ws.path, "b.txt"), "left uncommitted\n");
-		writeFileSync(join(r.ws.path, "c.txt"), "left untracked\n");
-		const head = execFileSync("git", ["-C", r.ws.path, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+		const git = (...args: string[]) =>
+			execFileSync("git", ["-C", r.ws.path, ...args], { env: p.env, encoding: "utf8" }).trim();
+		expect(git("rev-parse", "--show-toplevel")).toBe(r.ws.path);
+		expect(git("rev-parse", "--absolute-git-dir")).toBe(join(p.root, ".git", "worktrees", r.ws.name));
+		writeFileSync(join(r.ws.path, "a.txt"), "committed content\n");
+		writeFileSync(join(r.ws.path, "b.txt"), "committed version\n");
+		git("add", "a.txt", "b.txt");
+		git("commit", "-q", "-m", "feat: add tracked files");
+		writeFileSync(join(r.ws.path, "b.txt"), "tracked modification\n");
+		writeFileSync(join(r.ws.path, "c.txt"), "untracked content\n");
+		const head = git("rev-parse", "HEAD");
 		const rec = (uncommittedDigest: string | null): AttemptRecord => ({
 			id: "01J00000000000000000REVIEW",
 			dir: "/x",
@@ -67,9 +72,9 @@ describe("packetEntry", () => {
 			],
 		});
 		const e = await packetEntry("A", rec("wrong"), run);
-		expect(e.diff).toContain("committed");
-		expect(e.diff).toContain("left uncommitted");
-		expect(e.diff).toContain("left untracked");
+		expect(e.diff).toContain("+committed content\n");
+		expect(e.diff).toContain("+tracked modification\n");
+		expect(e.diff).toContain("+untracked content\n");
 		expect(e.uncommitted).toBe(true);
 		expect(e.matchesReviewed).toBe(false);
 		expect(e.head).toBe(head);
