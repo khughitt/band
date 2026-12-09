@@ -18,10 +18,10 @@ import { kindDigest } from "../src/grant.ts";
 import { tryLock } from "../src/lock.ts";
 import { recoverOne } from "../src/recovery.ts";
 import { canonicalJson } from "../src/request.ts";
+import type { Subject } from "../src/resolution-schema.ts";
 import {
 	type Decision,
 	type RegistrationProof,
-	type Subject,
 	activeDecisions,
 	classifyRetryReasons,
 	decisionDigest,

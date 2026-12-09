@@ -30,7 +30,8 @@ import { type BandEvent, EventLog } from "../src/events.ts";
 import type { RevisionGrant } from "../src/grant.ts";
 import { type Recovered, recoverOne } from "../src/recovery.ts";
 import { canonicalJson } from "../src/request.ts";
-import { type Decision, type DocumentSubject, activeDecisions } from "../src/resolution.ts";
+import type { DocumentSubject } from "../src/resolution-schema.ts";
+import { type Decision, activeDecisions } from "../src/resolution.ts";
 import { type ResolutionReport, resolveMain } from "../src/resolve.ts";
 import {
 	reviewEventDigest,

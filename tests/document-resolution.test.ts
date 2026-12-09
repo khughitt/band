@@ -11,13 +11,8 @@ import { type Kind, loadKind } from "../src/config.ts";
 import { type Proposal, type SealedInput, freezeInput, proposalDocument } from "../src/curation/index.ts";
 import { readDocument, sealFile } from "../src/document.ts";
 import { canonicalJson } from "../src/request.ts";
-import {
-	type Decision,
-	type DocumentSubject,
-	type Subject,
-	activeDecisions,
-	terminalSubject,
-} from "../src/resolution.ts";
+import type { DocumentSubject, Subject } from "../src/resolution-schema.ts";
+import { type Decision, activeDecisions, terminalSubject } from "../src/resolution.ts";
 import { type ResolutionReport, type ResolveMainDeps, readResolution, resolveMain } from "../src/resolve.ts";
 import type { Finding } from "../src/review.ts";
 import {

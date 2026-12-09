@@ -34,15 +34,9 @@ import { type LockHandle, tryLock } from "./lock.ts";
 import { renderReport } from "./report.ts";
 import { canonicalJson } from "./request.ts";
 import { settleUnderItem } from "./reservation-recovery.ts";
+import type { Issue } from "./resolution-schema.ts";
 import { itemLockPath, readRetryRecords, repairPublication, tryItemLock } from "./resolution-store.ts";
-import {
-	type Decision,
-	type Issue,
-	type SourceId,
-	decisionDigest,
-	parseDecision,
-	terminalSubject,
-} from "./resolution.ts";
+import { type Decision, type SourceId, decisionDigest, parseDecision, terminalSubject } from "./resolution.ts";
 import { closePendingQuestionState } from "./revision/index.ts";
 import {
 	detectDocumentProcedure,

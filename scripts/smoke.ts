@@ -12,7 +12,7 @@ import { initializeSupervised } from "../src/commands/admission.ts";
 import { bandEnv, which } from "../src/environment.ts";
 import { EventLog } from "../src/events.ts";
 import { canonicalJson } from "../src/request.ts";
-import { parseSubject } from "../src/resolution.ts";
+import { parseSubject } from "../src/resolution-schema.ts";
 import type { RunOutcome } from "../src/run.ts";
 import { type SpawnSpec, type Spawner, plainSpawner } from "../src/scopes.ts";
 import { TasksCli, runCommand } from "../src/tasks-cli.ts";

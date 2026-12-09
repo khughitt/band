@@ -13,11 +13,10 @@ import { type Attempt, syncDirectoryEntries } from "./attempts.ts";
 import type { BandEvent } from "./events.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
+import type { Issue, Result } from "./resolution-schema.ts";
 import {
 	type Decision,
 	type DecisionRef,
-	type Issue,
-	type Result,
 	type RetryState,
 	type SourceId,
 	decisionDigest,

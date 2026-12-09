@@ -31,8 +31,8 @@ import { ownedBytes, readDocument } from "../document.ts";
 import type { BandEvent } from "../events.ts";
 import type { LockHandle } from "../lock.ts";
 import { canonicalJson } from "../request.ts";
+import type { DocumentSubject } from "../resolution-schema.ts";
 import { itemLockPath } from "../resolution-store.ts";
-import type { DocumentSubject } from "../resolution.ts";
 import type { TaskDetail, TasksCli } from "../tasks-cli.ts";
 import {
 	SESSION_ID,

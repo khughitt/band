@@ -3,7 +3,8 @@ import type { AdmissionView } from "./admission/index.ts";
 import type { AttemptStore } from "./attempts.ts";
 import type { Kind, SourcePolicy } from "./config.ts";
 import type { RequestRead } from "./request.ts";
-import { type Issue, type Resolution, type RetryAssessment, classifyRetryReasons, portable } from "./resolution.ts";
+import { type Issue, portable } from "./resolution-schema.ts";
+import { type Resolution, type RetryAssessment, classifyRetryReasons } from "./resolution.ts";
 
 export type ReasonClass = "filter" | "refusal" | "unknown" | "info";
 export interface Reason {

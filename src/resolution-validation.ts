@@ -1,10 +1,9 @@
 import { isDocumentAttempt } from "./attempts.ts";
 import { canonicalJson } from "./request.ts";
+import type { Result, Subject } from "./resolution-schema.ts";
 import {
 	type Decision,
 	type ResolutionInput,
-	type Result,
-	type Subject,
 	activeDecisions,
 	parseDecision,
 	projectResolution,

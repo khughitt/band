@@ -3,16 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { AttemptSummary } from "../src/attempts.ts";
 import { kindDigest } from "../src/grant.ts";
 import { canonicalJson } from "../src/request.ts";
+import type { Subject } from "../src/resolution-schema.ts";
 import { validateDecision } from "../src/resolution-validation.ts";
 import * as resolution from "../src/resolution.ts";
-import {
-	type Decision,
-	type Subject,
-	decisionDigest,
-	parseDecision,
-	projectResolution,
-	touched,
-} from "../src/resolution.ts";
+import { type Decision, decisionDigest, parseDecision, projectResolution, touched } from "../src/resolution.ts";
 import {
 	ATTEMPT,
 	COMMIT,

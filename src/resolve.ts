@@ -22,23 +22,19 @@ import { parseObservationInput, recordObservation } from "./external-registratio
 import { computeRetryGrant } from "./grant.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
+import { type DocumentSubject, type Issue, type Result, type Subject, parseSubject } from "./resolution-schema.ts";
 import { readRetryRecords, recordRetryDecision, repairPublication, tryItemLock } from "./resolution-store.ts";
 import { validateDecision } from "./resolution-validation.ts";
 import {
 	type Decision,
 	type DecisionRef,
-	type DocumentSubject,
 	type FrozenEvidence,
-	type Issue,
 	type Resolution,
 	type ResolutionInput,
-	type Result,
 	type SourceId,
-	type Subject,
 	activeDecisions,
 	decisionDigest,
 	parseDecision,
-	parseSubject,
 	projectResolution,
 	terminalSubject,
 } from "./resolution.ts";

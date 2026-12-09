@@ -4,24 +4,21 @@ import { mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonicalJson } from "../../request.ts";
+import { type Issue, type Result, parseSubject, portable } from "../../resolution-schema.ts";
 import {
 	type Actor,
 	type Decision,
 	type DecisionRef,
-	type Issue,
 	type NoteClassification,
 	type NoteCursor,
 	type RegistrationProof,
 	type RegistrationRef,
 	type Resolution,
-	type Result,
 	type SourceId,
 	activeDecisions,
 	decisionDigest,
 	parseDecision,
 	parseObservationIntent,
-	parseSubject,
-	portable,
 } from "../../resolution.ts";
 import type { TaskDetail, TaskNote, TasksCli } from "../../tasks-cli.ts";
 

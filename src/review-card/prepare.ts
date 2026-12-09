@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { CodeSubject } from "../resolution.ts";
+import type { CodeSubject } from "../resolution-schema.ts";
 import { sealReviewPacket } from "../review.ts";
 import { prepareReviewSnapshot } from "../runtime/index.ts";
 import { type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";

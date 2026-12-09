@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { revisionUnitName } from "../../admission/index.ts";
 import type { BandEvent } from "../../events.ts";
 import { canonicalJson } from "../../request.ts";
-import { type DocumentSubject, parseSubject } from "../../resolution.ts";
+import { type DocumentSubject, parseSubject } from "../../resolution-schema.ts";
 import { type Finding, type Unverified, parseReview } from "../../review.ts";
 
 export type RoundReviewState = "none" | "unreviewed" | "review-unsettled" | "review-failed" | "reviewed";

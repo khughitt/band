@@ -1,4 +1,5 @@
-import type { Decision, IntegrationObservation, ResolutionInput, Subject } from "../../src/resolution.ts";
+import type { Subject } from "../../src/resolution-schema.ts";
+import type { Decision, IntegrationObservation, ResolutionInput } from "../../src/resolution.ts";
 
 export const ATTEMPT = "01K0000000000000000000000A";
 export const NEXT_ATTEMPT = "01K0000000000000000000000B";

@@ -4,7 +4,8 @@ import type { Budget, Credential } from "./config.ts";
 import type { BandEvent } from "./events.ts";
 import type { LimitMark } from "./limits.ts";
 import type { LocalCheck, LocalEvidence } from "./local.ts";
-import type { DocumentSubject, Resolution } from "./resolution.ts";
+import type { DocumentSubject } from "./resolution-schema.ts";
+import type { Resolution } from "./resolution.ts";
 import {
 	detectDocumentProcedure,
 	projectRounds,

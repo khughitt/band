@@ -9,7 +9,7 @@ import { parseClarificationPrompt } from "./conversation/index.ts";
 import { type Grant, isPiReviewGrant } from "./grant.ts";
 import { type LocalEvidence, checkLocalQualification, isLocal } from "./local.ts";
 import { canonicalJson } from "./request.ts";
-import type { CodeSubject, Subject } from "./resolution.ts";
+import type { CodeSubject, Subject } from "./resolution-schema.ts";
 import type { EffortLookup, lookupReviewerEffort } from "./reviewer-effort/index.ts";
 import {
 	type Checked,

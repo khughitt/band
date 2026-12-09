@@ -14,14 +14,13 @@ import { EventLog } from "./events.ts";
 import { ulid } from "./ids.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
+import type { CodeSubject, Result } from "./resolution-schema.ts";
 import { tryItemLock } from "./resolution-store.ts";
 import {
 	type ArtifactManifest,
-	type CodeSubject,
 	type ObservationInput,
 	type RegistrationProof,
 	type ResolutionInput,
-	type Result,
 	activeDecisions,
 	parseObservationIntent,
 	projectResolution,

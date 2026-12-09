@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { captureCommand } from "../../capture.ts";
 import type { EventLog } from "../../events.ts";
 import { canonicalJson } from "../../request.ts";
-import type { CodeSubject } from "../../resolution.ts";
+import type { CodeSubject } from "../../resolution-schema.ts";
 import type { Run } from "../../tasks-cli.ts";
 import { checkFreshness } from "./integration.ts";
 import { defaultBranch } from "./workspace.ts";

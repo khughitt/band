@@ -1,14 +1,12 @@
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { canonicalJson } from "../../request.ts";
+import type { CodeSubject, Result, Subject } from "../../resolution-schema.ts";
 import {
-	type CodeSubject,
 	type Decision,
 	type DecisionRef,
 	type IntegrationObservation,
-	type Result,
 	type SourceId,
-	type Subject,
 	activeDecisions,
 	decisionDigest,
 	parseDecision,

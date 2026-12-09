@@ -65,13 +65,12 @@ import { preflight } from "./preflight.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
 import { canonicalJson } from "./request.ts";
+import type { CodeSubject, Issue } from "./resolution-schema.ts";
 import { consumeRetry, tryItemLock } from "./resolution-store.ts";
 import {
-	type CodeSubject,
 	type Decision,
 	type DecisionRef,
 	type FixDetails,
-	type Issue,
 	type Resolution,
 	type ResolutionInput,
 	type SourceId,
