@@ -1,4 +1,3 @@
-// tests/sweep-run.test.ts
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -103,6 +102,75 @@ describe("runSweep", () => {
 		expect(report.projects[0].errors.join(" ")).toContain("tag list failed");
 		expect(report.projects[0].not_opted_in).toBeNull();
 		expect(report.decisions.map((row) => row.ref)).toEqual([id]);
+	});
+	it("reports a failed open-task list as a project error and still decides tagged tasks", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", OPT);
+		const bin = join(p.env.HOME, "tasks");
+		writeFileSync(
+			bin,
+			`#!/bin/sh
+case "$*" in "list --project ${p.prefix}") echo 'open list failed' >&2; exit 1;; esac
+exec ${shQuote(TASKS_BIN)} "$@"
+`,
+			{ mode: 0o755 },
+		);
+		const { report, exitCode } = await runSweep(
+			{ policyPath: policyFile([p.prefix]), projects: [] },
+			deps(p, { tasksBin: bin }),
+		);
+		expect(exitCode).toBe(1);
+		expect(report.projects).toMatchObject([
+			{ prefix: p.prefix, not_opted_in: null, errors: [expect.stringMatching(/^tasks list: .*open list failed$/)] },
+		]);
+		expect(report.decisions).toMatchObject([{ ref: id, decision: "candidate" }]);
+	});
+	it("refuses a task with a live claim held by another session", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "opted", OPT);
+		const owner = p.tasks.withEnv({
+			...p.env,
+			TASKS_SESSION: "person:sweep-claim",
+			TASKS_SESSION_PID: String(process.pid),
+			TASKS_OWNER: "other-session",
+		});
+		await owner.start(id);
+		const { report, exitCode } = await runSweep({ policyPath: policyFile([p.prefix]), projects: [] }, deps(p));
+		expect(exitCode).toBe(0);
+		expect(report.decisions).toMatchObject([
+			{
+				ref: id,
+				decision: "refused",
+				reasons: expect.arrayContaining([
+					{ class: "refusal", check: "live-claim", detail: "other-session (person:sweep-claim)" },
+				]),
+			},
+		]);
+	});
+	it("reports an unreadable task found only in attempt history", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "previous attempt");
+		const d = deps(p);
+		const attemptDir = join(d.attemptsRoot, "01A");
+		mkdirSync(attemptDir, { recursive: true });
+		const log = new EventLog(join(attemptDir, "events.jsonl"));
+		log.append("created", { item: { source: "tasks", ref: id }, project: p.prefix, kind: "code-xs", request: {} });
+		const bin = join(p.env.HOME, "tasks");
+		writeFileSync(
+			bin,
+			`#!/bin/sh
+case "$*" in "show --no-fetch ${id}") echo 'history task unreadable' >&2; exit 1;; esac
+exec ${shQuote(TASKS_BIN)} "$@"
+`,
+			{ mode: 0o755 },
+		);
+		const { report, exitCode } = await runSweep(
+			{ policyPath: policyFile([p.prefix]), projects: [] },
+			{ ...d, tasksBin: bin },
+		);
+		expect(exitCode).toBe(1);
+		expect(report.decisions).toEqual([]);
+		expect(report.errors).toEqual([{ scope: `task ${id}`, detail: "registered source records could not be read" }]);
 	});
 	it("reports an unreadable Git destination once across kinds", async () => {
 		const p = await makeProject();
@@ -361,6 +429,7 @@ describe("band sweep CLI", () => {
 			env: p.env,
 			encoding: "utf8",
 		});
+		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 		expect(JSON.parse(r.stdout).decisions[0].decision).toBe("candidate");
 	});

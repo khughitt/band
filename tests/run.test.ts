@@ -314,7 +314,7 @@ describe("bandRun", () => {
 		const expected = await readRequest(p.tasks, await p.tasks.showNoFetch(id), "code-xs");
 		expect(expected.ok && created.request.id).toBe(expected.ok && expected.id);
 	});
-	it("refuses a task whose local linked document cannot be read, creating no attempt", async () => {
+	it("refuses a request whose local linked document cannot be read, creating no attempt", async () => {
 		const p = await makeProject();
 		mkdirSync(join(p.root, "docs", "specs"), { recursive: true });
 		writeFileSync(join(p.root, "docs", "specs", "s.md"), "# S\n");
@@ -332,7 +332,7 @@ describe("bandRun", () => {
 		const { deps, policyPath } = setup(p, hello);
 		const r = await run(id, policyPath, deps);
 		expect(r).toMatchObject({ attemptId: null, ended: "refused-at-start", exitCode: 2 });
-		expect(r.detail).toMatch(/^preparation: request-input-unreadable|^request-input-unreadable/);
+		expect(r.detail).toMatch(/^request-input-unreadable: spec docs\/specs\/s\.md:/);
 	});
 	it("rejects unsuccessful worker state before prompt even with a matching model", async () => {
 		const p = await makeProject();

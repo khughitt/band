@@ -1,4 +1,3 @@
-// src/sweep-run.ts
 import { join } from "node:path";
 import { projectSnapshot } from "./adapters/tasks/snapshot.ts";
 import { admissionView, beginAdmissionScan } from "./admission/index.ts";

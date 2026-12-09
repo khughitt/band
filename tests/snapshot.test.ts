@@ -6,11 +6,12 @@ import { publishSourceDecision } from "../src/adapters/tasks/resolution.ts";
 import { projectSnapshot, readRequest, taskFacts } from "../src/adapters/tasks/snapshot.ts";
 import { createAttempt } from "../src/attempts.ts";
 import { loadKind } from "../src/config.ts";
+import { shQuote } from "../src/environment.ts";
 import { kindDigest } from "../src/grant.ts";
 import { recordRetryDecision } from "../src/resolution-store.ts";
 import { terminalSubject } from "../src/resolution.ts";
 import { decideTask, reviewCapacity } from "../src/sweep.ts";
-import { runCommand } from "../src/tasks-cli.ts";
+import { NoFetchUnsupported, TasksCli, runCommand } from "../src/tasks-cli.ts";
 import { ATTEMPT, decisionFixture, retryKind, retryPolicy } from "./helpers/resolution.ts";
 import { shelfContract } from "./helpers/shelf-contract.ts";
 import { TASKS_BIN, type TestProject, addTask, makeProject } from "./helpers/tasks-project.ts";
@@ -106,6 +107,32 @@ describe("projectSnapshot", () => {
 		const a = await addTask(p, "opted", [...OPT, "--spec", "docs/specs/s.md"]);
 		const r = await readRequest(p.tasks, await p.tasks.showNoFetch(a), "code-xs");
 		expect(r).toMatchObject({ ok: true, input: { spec: { ref: "docs/specs/s.md" } } });
+	});
+	it.each(["show", "doc"] as const)("propagates a rejected --no-fetch from %s", async (command) => {
+		const p = await makeProject();
+		mkdirSync(join(p.root, "docs", "specs"), { recursive: true });
+		writeFileSync(join(p.root, "docs", "specs", "s.md"), "# S\n");
+		const id = await addTask(p, "opted", [...OPT, "--spec", "docs/specs/s.md"]);
+		const bin = join(p.env.HOME, "old-tasks");
+		writeFileSync(
+			bin,
+			`#!/bin/sh
+if [ "$1" = ${command} ] && [ "$2" = --no-fetch ]; then
+  echo "error: unexpected argument '--no-fetch' found" >&2
+  exit 2
+fi
+exec ${shQuote(TASKS_BIN)} "$@"
+`,
+			{ mode: 0o755 },
+		);
+		const oldTasks = new TasksCli({ bin, cwd: p.root, env: p.env });
+		if (command === "show") {
+			await expect(snapshot({ ...p, tasks: oldTasks })).rejects.toBeInstanceOf(NoFetchUnsupported);
+		} else {
+			await expect(readRequest(oldTasks, await p.tasks.showNoFetch(id), kind.name)).rejects.toBeInstanceOf(
+				NoFetchUnsupported,
+			);
+		}
 	});
 	it("records an unreadable local document as an error, and leaves no request id", async () => {
 		const p = await makeProject();

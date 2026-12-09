@@ -250,7 +250,7 @@ async function attempt(
 ): Promise<Outcome> {
 	let prefix: string;
 	let root: string;
-	let show: TaskShow;
+	let show: TaskDetail;
 	let kind: Kind;
 	let policy: Policy;
 	let a: Attempt;
@@ -264,12 +264,14 @@ async function attempt(
 	let reservation: ReservationRef | undefined;
 	let effective: ReturnType<typeof computeGrant>;
 	let requestBinding: ResolutionInput["request"];
+	const controlEnv = bandEnv(initial.env);
+	const controlRun = runCommand(controlEnv, o.signal);
 	const resolutionDeps: ResolveDeps = {
 		attemptsRoot: initial.attemptsRoot,
 		tasksBin: initial.tasksBin,
 		callerCwd: initial.bandRoot,
-		env: bandEnv(initial.env),
-		run: runCommand(bandEnv(initial.env), o.signal),
+		env: controlEnv,
+		run: controlRun,
 		action: null,
 	};
 	const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
@@ -296,13 +298,12 @@ async function attempt(
 			capacity: reviewCapacity({ resolutions, storeIssues, cap: policy.tasks.reviewCap, held }),
 		};
 	};
-	const controlRun = runCommand(bandEnv(initial.env), o.signal);
 	try {
 		prefix = prefixOf(o.taskId);
-		root = await new TasksCli({ bin: initial.tasksBin, cwd: initial.bandRoot, env: bandEnv(initial.env) }).projectRoot(
-			prefix,
-		);
-		show = await new TasksCli({ bin: initial.tasksBin, cwd: root, env: bandEnv(initial.env) }).showNoFetch(o.taskId);
+		const registry = new TasksCli({ bin: initial.tasksBin, cwd: initial.bandRoot, env: controlEnv });
+		root = await registry.projectRoot(prefix);
+		const projectTasks = new TasksCli({ bin: initial.tasksBin, cwd: root, env: controlEnv });
+		show = await projectTasks.showNoFetch(o.taskId);
 		policy = loadPolicy(o.policyPath);
 		// A document kind refuses options that name Git bases, checks or a captured tree, before an attempt exists.
 		// A kind that does not load is left to the checks below (retry constraints, then the kind load).
@@ -344,16 +345,10 @@ async function attempt(
 		const kindName = retry?.constraints.kind ?? o.kind ?? "code-xs";
 		kind = requested && kindName === o.kind ? requested : loadKind(join(initial.bandRoot, "kinds", `${kindName}.toml`));
 		resolutionDeps.action = kind.name;
-		const request = await readRequest(
-			new TasksCli({ bin: initial.tasksBin, cwd: root, env: bandEnv(initial.env) }),
-			show as TaskDetail,
-			kind.name,
-		);
+		const request = await readRequest(projectTasks, show, kind.name);
 		if (!request.ok && request.check === "request-input-unreadable")
 			return refused(`request-input-unreadable: ${request.detail}`);
-		records = await new TasksCli({ bin: initial.tasksBin, cwd: root, env: bandEnv(initial.env) }).projectRecords(
-			prefix,
-		);
+		records = await projectTasks.projectRecords(prefix);
 		originalBasis = claimBasis(join(records, "tasks", `${o.taskId}.md`));
 		const blob = await controlRun("git", ["-C", records, "hash-object", join("tasks", `${o.taskId}.md`)], records);
 		if (blob.code !== 0 || !blob.out.trim()) return refused(`task-version: ${blob.err || "empty task blob"}`);
