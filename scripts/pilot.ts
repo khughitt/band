@@ -113,14 +113,16 @@ const reportsDir = (): string => {
 	reportsCache ??= join(bandRecords(bandRoot), "docs", "reports");
 	return reportsCache;
 };
-let manifestCache: string | undefined;
-const manifestFile = (): string => {
+let manifestCache: { requestedPath: string; path: string } | undefined;
+const manifestPaths = () => {
 	if (manifestCache === undefined) {
-		const path = process.env.PILOT_MANIFEST || latestManifest(join(reportsDir(), "cheap-model-pilot"));
-		manifestCache = existsSync(path) ? realpathSync(path) : path;
+		const requestedPath = process.env.PILOT_MANIFEST || latestManifest(join(reportsDir(), "cheap-model-pilot"));
+		const path = existsSync(requestedPath) ? realpathSync(requestedPath) : requestedPath;
+		manifestCache = { requestedPath, path };
 	}
 	return manifestCache;
 };
+const manifestFile = () => manifestPaths().path;
 const bandBin = join(bandRoot, "bin", "band");
 const env = bandEnv(process.env);
 const run = runCommand(env);
@@ -202,6 +204,8 @@ async function runManifestCommand(
 	locations: Locations,
 ): Promise<number> {
 	const tasksBin = tasks.bin;
+	const { path, requestedPath } = manifestPaths();
+	const load = () => loadManifest(path, locations, requestedPath);
 	if (cmd === "select") {
 		// `select` draws the first 12; `select --more N` draws N more from what is left, after screening rejected some.
 		const moreArg = rest.indexOf("--more");
@@ -209,9 +213,7 @@ async function runManifestCommand(
 		if (more === null && existsSync(manifestFile())) throw new Error(`${manifestFile()} exists; use select --more N`);
 		const seedArg = rest.indexOf("--seed");
 		const m =
-			more === null
-				? newManifest(seedArg >= 0 ? Number(rest[seedArg + 1]) : Date.now() % 2 ** 31, new Date())
-				: loadManifest(manifestFile(), locations);
+			more === null ? newManifest(seedArg >= 0 ? Number(rest[seedArg + 1]) : Date.now() % 2 ** 31, new Date()) : load();
 		if (more !== null) {
 			settle(m, records(m), locations);
 			if (m.approvedAt) throw new Error("approved selection is frozen");
@@ -270,7 +272,7 @@ async function runManifestCommand(
 		return 0;
 	}
 
-	const m = loadManifest(manifestFile(), locations);
+	const m = load();
 	// Round 1's ledger and report are frozen: a report would write a schema-2 ledger over them. Refuse before reconciling,
 	// which may save the manifest.
 	if (cmd === "report" && m.round === 1)

@@ -732,6 +732,22 @@ it("keeps mechanical exclusions as an id/reason index without display titles", (
 	expect(saved.candidates.slice(0, -1)).toEqual(f.m.candidates);
 });
 
+it("refuses a manifest alias named for the wrong round before changing its target", () => {
+	const f = fixture();
+	const target = join(f.root, "round-1.json");
+	const alias = join(f.root, "round-2.json");
+	f.env.PILOT_MANIFEST = target;
+	f.save();
+	const before = readFileSync(target);
+	symlinkSync(target, alias);
+	f.env.PILOT_MANIFEST = alias;
+	const result = f.cli("screen", "p-0", "reject", "wrong round");
+	expect(result.status, result.stderr).toBe(1);
+	expect(result.stderr).toContain("holds round 1, not round 2");
+	expect(readFileSync(target)).toEqual(before);
+	expect(realpathSync(alias)).toBe(target);
+});
+
 it("round 1 refuses scoring fields", () => {
 	const f = fixture();
 	const frozen = "round 1 is frozen: it carries no scoring fields";

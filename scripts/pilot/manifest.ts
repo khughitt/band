@@ -113,11 +113,12 @@ export function latestManifest(dir: string): string {
 	return join(dir, `round-${rounds.length ? Math.max(...rounds) : 1}.json`);
 }
 
-export function loadManifest(path: string, locations: Locations): Manifest {
+export function loadManifest(path: string, locations: Locations, requestedPath = path): Manifest {
 	if (!existsSync(path)) throw new Error(`no manifest at ${path}; run pilot select first`);
 	const m = parsePortableJson(readFileSync(path, "utf8"), locations) as unknown as Manifest;
 	const shaped = Array.isArray(m.candidates) && Array.isArray(m.tasks) && Array.isArray(m.attempts);
 	if (!Number.isInteger(m.round) || m.round < 1 || !shaped) throw new Error(`${path}: not a pilot manifest`);
+	if (requestedPath !== path) validateManifestRound(requestedPath, m.round);
 	validateManifest(path, m, locations);
 	return m;
 }
@@ -132,11 +133,15 @@ export function saveManifest(path: string, m: Manifest, locations: Locations): v
 	renameSync(tmp, path);
 }
 
-function validateManifest(path: string, m: Manifest, locations: Locations): void {
+function validateManifestRound(path: string, round: number): void {
 	// A manifest named for a round holds that round, so the ledger named from it does too.
 	const named = basename(path).match(ROUND_FILE)?.[1];
-	if (named !== undefined && Number(named) !== m.round)
-		throw new Error(`${path}: holds round ${m.round}, not round ${named}`);
+	if (named !== undefined && Number(named) !== round)
+		throw new Error(`${path}: holds round ${round}, not round ${named}`);
+}
+
+function validateManifest(path: string, m: Manifest, locations: Locations): void {
+	validateManifestRound(path, m.round);
 	if (m.scoring !== undefined && m.scoring !== "severity") throw new Error(`unknown scoring ${m.scoring}`);
 	// Round 1 is frozen (severity scoring design, "Round 1"): its manifest keeps the shape it was judged in.
 	const scored = (t: PilotTask) =>
