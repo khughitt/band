@@ -1,14 +1,15 @@
 // The cheap-model pilot's operator (records crew/docs/specs/2026-10-15-cheap-model-pilot-design.md, its scripts/pilot.ts section).
 // band's attempt records are the truth and are never written here; the manifest is reconciled from them before every act.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { TaskText } from "../src/adapters/tasks/brief.ts";
 import { defaultBranch } from "../src/adapters/tasks/workspace.ts";
 import { attemptsRoot } from "../src/attempts.ts";
 import { loadPolicy, secretCredential } from "../src/config.ts";
 import { bandEnv, which, workEnv, writeTasksShim } from "../src/environment.ts";
+import { tryLock } from "../src/lock.ts";
 import { loreLauncher } from "../src/lore.ts";
 import { bandRecords } from "../src/records.ts";
 import { scopeSpawner } from "../src/scopes.ts";
@@ -114,7 +115,10 @@ const reportsDir = (): string => {
 };
 let manifestCache: string | undefined;
 const manifestFile = (): string => {
-	manifestCache ??= process.env.PILOT_MANIFEST || latestManifest(join(reportsDir(), "cheap-model-pilot"));
+	if (manifestCache === undefined) {
+		const path = process.env.PILOT_MANIFEST || latestManifest(join(reportsDir(), "cheap-model-pilot"));
+		manifestCache = existsSync(path) ? realpathSync(path) : path;
+	}
 	return manifestCache;
 };
 const bandBin = join(bandRoot, "bin", "band");
@@ -179,6 +183,25 @@ async function main(argv: string[]): Promise<number> {
 		return 0;
 	}
 
+	const path = manifestFile();
+	// Manifest saves replace the inode, so lock a sidecar that every invocation can reopen.
+	const lock = tryLock(join(realpathSync(dirname(path)), `.${basename(path)}.lock`));
+	if (!lock) throw new Error(`manifest lock is held for ${path}; retry after the other pilot command exits`);
+	try {
+		return await runManifestCommand(cmd, rest, tasks, roots, locations);
+	} finally {
+		lock.release();
+	}
+}
+
+async function runManifestCommand(
+	cmd: string,
+	rest: string[],
+	tasks: TasksCli,
+	roots: Record<string, string>,
+	locations: Locations,
+): Promise<number> {
+	const tasksBin = tasks.bin;
 	if (cmd === "select") {
 		// `select` draws the first 12; `select --more N` draws N more from what is left, after screening rejected some.
 		const moreArg = rest.indexOf("--more");

@@ -200,6 +200,9 @@ or `incomplete` verdict fails it.
 - `kinds/` — reviewed requests for tools, models and budgets; `kinds/code-xs.toml` is the direct extra-small task kind, `kinds/curation-proposal.toml` the single-pass curation proposal kind, and `kinds/curation-revision.toml` the bounded two-round curation revision kind.
 - `rubrics/` — review instructions; `rubrics/code-review.md` judges outcome, proof and architecture, `rubrics/curation-review.md` a curation proposal.
 - `scripts/` — operator tools: `just smoke`'s scratch attempt, the cheap-model pilot and reviewer replay, the supervised local-model proof, and the Hyper provider definition.
+  Pilot commands that can update a manifest use a `.<manifest-name>.lock` file beside it.
+  Concurrent commands targeting that manifest on the same filesystem exit with an error.
+  Keep the lock file in place so every process locks the same file.
 - `tests/` — vitest suites, one per module; `tests/fixtures/fake-pi` runs the scripted RPC fixture in `tests/fixtures/fake-pi.ts`.
 - `docs/` — current references (below).
 - `tools/` — the shared Ops tools and guides bundled with this checkout.

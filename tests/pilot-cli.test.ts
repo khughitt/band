@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
@@ -618,6 +618,70 @@ it.each(["screen", "baseline"])("select --more frees the quota after %s rejectio
 	expect(f.read().candidates).toEqual(after.candidates);
 });
 
+it.each([true, false])(
+	"refuses overlapping manifest writers while selection waits (ready succeeds: %s)",
+	async (ok) => {
+		const f = fixture();
+		f.save();
+		const manifest = f.env.PILOT_MANIFEST;
+		const alias = join(f.root, "manifest-alias.json");
+		symlinkSync(manifest, alias);
+		const other = join(f.root, "other.json");
+		copyFileSync(manifest, other);
+		const entered = join(f.root, "ready-entered");
+		const release = join(f.root, "ready-release");
+		const ready = { tasks: [{ id: "p0-held", title: "Held candidate", complexity: "low", needs: ["quiet"] }] };
+		writeFileSync(
+			join(f.root, "bin", "tasks"),
+			`#!${process.execPath}
+import { existsSync, writeFileSync } from "node:fs";
+import { setTimeout } from "node:timers/promises";
+if (process.argv[2] === "projects") {
+	console.log(${JSON.stringify(JSON.stringify(f.projects))});
+} else if (process.argv[2] === "ready") {
+	writeFileSync(${JSON.stringify(entered)}, "");
+	const timeout = AbortSignal.timeout(15_000);
+	while (!existsSync(${JSON.stringify(release)})) await setTimeout(10, undefined, { signal: timeout });
+	if (${ok}) console.log(${JSON.stringify(JSON.stringify(ready))});
+	else { console.error("fixture ready failure"); process.exitCode = 7; }
+} else process.exitCode = 99;
+`,
+		);
+		const first = new Promise<{ status: number | string | null | undefined; stderr: string }>((resolve) => {
+			execFile(
+				process.execPath,
+				["--import", join(f.root, "fetch.mjs"), "scripts/pilot.ts", "select", "--more", "1"],
+				{ encoding: "utf8", env: f.env, timeout: 15_000 },
+				(error, _stdout, stderr) => resolve({ status: error ? error.code : 0, stderr }),
+			);
+		});
+		let overlap: ReturnType<typeof f.cli>;
+		try {
+			await expect.poll(() => existsSync(entered), { timeout: 5_000 }).toBe(true);
+			f.env.PILOT_MANIFEST = ok ? manifest : alias;
+			overlap = f.cli("screen", "p-0", "reject", "overlap");
+			f.env.PILOT_MANIFEST = other;
+			const independent = f.cli("screen", "p-0", "reject", "chosen independently");
+			expect(independent.status, independent.stderr).toBe(0);
+			expect(f.read().candidates[0].screen).toEqual({ ok: false, reason: "chosen independently" });
+		} finally {
+			f.env.PILOT_MANIFEST = manifest;
+			writeFileSync(release, "");
+			await first;
+		}
+		const completed = await first;
+		expect(completed.status, completed.stderr).toBe(ok ? 0 : 1);
+		if (ok) expect(f.read().candidates.at(-1)).toMatchObject({ id: "p0-held", excluded: "declares needs" });
+		else expect(completed.stderr).toContain("fixture ready failure");
+		expect(overlap.status, overlap.stderr).toBe(1);
+		expect(overlap.stderr).toContain("manifest lock is held");
+		expect(f.read().candidates[0].screen).toEqual({ ok: true, reason: "screened" });
+		const retry = f.cli("screen", "p-0", "reject", "retry after exit");
+		expect(retry.status, retry.stderr).toBe(0);
+		expect(f.read().candidates[0].screen).toEqual({ ok: false, reason: "retry after exit" });
+	},
+);
+
 it("refuses approval if re-screening a historical rejection exceeds the per-project quota", () => {
 	const f = fixture();
 	f.m.candidates.push({ ...f.m.candidates[0], id: "p0-old", screen: { ok: false, reason: "previous rejection" } });
@@ -723,11 +787,14 @@ it("report on a later round writes that round's ledger, from the default manifes
 	const r = cli("report");
 	expect(r.status, r.stderr).toBe(0);
 	const written = Object.keys(snapshot()).filter((path) => !(path in before));
-	expect(written).toHaveLength(1);
-	expect(dirname(written[0])).toBe(reports);
-	expect(basename(written[0])).toMatch(/^\d{4}-\d{2}-\d{2}-cheap-model-pilot-round-2\.jsonl$/);
-	expect(r.stderr).toContain(`ledger: ${written[0]}`);
-	expect(readFileSync(written[0], "utf8").split("\n").filter(Boolean)).toHaveLength(4);
+	const lockPath = join(pilotDir, ".round-2.json.lock");
+	expect(written).toContain(lockPath);
+	const ledgers = written.filter((path) => path !== lockPath);
+	expect(ledgers).toHaveLength(1);
+	expect(dirname(ledgers[0])).toBe(reports);
+	expect(basename(ledgers[0])).toMatch(/^\d{4}-\d{2}-\d{2}-cheap-model-pilot-round-2\.jsonl$/);
+	expect(r.stderr).toContain(`ledger: ${ledgers[0]}`);
+	expect(readFileSync(ledgers[0], "utf8").split("\n").filter(Boolean)).toHaveLength(4);
 	if (liveBefore) expect(liveReports()).toEqual(liveBefore);
 });
 
