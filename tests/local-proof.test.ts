@@ -707,6 +707,46 @@ describe("native case judges", () => {
 		expect(v.ok).toBe(false);
 		expect(v.detail).toMatch(pattern);
 	});
+	it.each([
+		[
+			"a start of another tool paired by count with the named tool's ends",
+			[
+				{ type: "tool_execution_start", toolName: "write", args: { path: "out.txt", content: "M-1" } },
+				{ type: "tool_execution_start", toolName: "bash", args: { path: "out.txt", content: "M-1" } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+			],
+			/called bash/,
+		],
+		[
+			"repeated calls whose arguments are null",
+			[
+				{ type: "tool_execution_start", toolName: "write", args: null },
+				{ type: "tool_execution_start", toolName: "write", args: null },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+			],
+			/differ in their arguments/,
+		],
+		[
+			"a start count that differs from the end count",
+			[
+				{ type: "tool_execution_start", toolName: "write", args: { path: "out.txt", content: "M-1" } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+			],
+			/1 native call starts for 2 ends/,
+		],
+	] as const)("fails %s", (_n, calls, pattern) => {
+		const events = [
+			...calls,
+			{ type: "turn_end", message: { role: "assistant", stopReason: "toolUse" } },
+			{ type: "turn_end", message: { role: "assistant", stopReason: "stop" } },
+		];
+		const v = judgeToolCase("write", "M-1", run({ events, final: "WROTE", after: wrote }));
+		expect(v.ok).toBe(false);
+		expect(v.detail).toMatch(pattern);
+	});
 	it("fails a repeated read when any result lacks the codeword", () => {
 		const events = [
 			{ type: "tool_execution_start", toolName: "read", args: { path: "notes.txt" } },

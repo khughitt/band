@@ -739,14 +739,16 @@ export function judgeToolCase(kind: (typeof CASE_TOOLS)[number], expected: strin
 	if (turns > CASE_TURNS) return no(`${turns} assistant turns, at most ${CASE_TURNS}`);
 	const calls = toolEnds(run.events);
 	if (calls.length === 0) return no("0 native tool calls, at least one expected");
-	for (const call of calls) {
+	const starts = toolStarts(run.events);
+	for (const call of [...starts, ...calls])
 		if (call.toolName !== kind) return no(`called ${String(call.toolName)}, expected ${kind}`);
+	for (const call of calls)
 		if (call.isError !== false) return no(`${kind} returned an error: ${resultText(call).slice(0, 200)}`);
-	}
+	if (starts.length !== calls.length) return no(`${starts.length} native call starts for ${calls.length} ends`);
 	if (calls.length > 1) {
-		const starts = toolStarts(run.events);
-		const args = new Set(starts.map((s) => (s.args === undefined ? undefined : canonical(s.args))));
-		if (starts.length !== calls.length || args.size !== 1 || args.has(undefined))
+		// Unreported (absent or null) arguments cannot show a repeat is identical.
+		const args = new Set(starts.map((s) => (s.args == null ? undefined : canonical(s.args))));
+		if (args.size !== 1 || args.has(undefined))
 			return no(`${calls.length} native ${kind} calls differ in their arguments, identical repeats expected`);
 	}
 	const final = run.final ?? "";
