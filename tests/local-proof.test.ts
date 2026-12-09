@@ -619,6 +619,115 @@ describe("native case judges", () => {
 		).toBe(true);
 		expect(judgeToolCase("bash", "M-2", run({ events: call("bash", "M-2"), final: "M-2" })).ok).toBe(true);
 	});
+	// One assistant turn carrying several native calls, as Pi reports them: every start, then every end.
+	const calls = (toolName: string, args: unknown[], text: string, isError = false) => [
+		...args.map((a) => ({ type: "tool_execution_start", toolName, args: a })),
+		...args.map(() => ({
+			type: "tool_execution_end",
+			toolName,
+			isError,
+			result: { content: [{ type: "text", text }] },
+		})),
+		{ type: "turn_end", message: { role: "assistant", stopReason: "toolUse" } },
+		{ type: "turn_end", message: { role: "assistant", stopReason: "stop" } },
+	];
+	const wrote = { "notes.txt": "codeword: CODE-1\n", "out.txt": "M-1" };
+	it("passes byte-identical repeated calls of the named tool and records the repeat", () => {
+		// The retained 30B r6 trace: two identical writes in one turn, exact file effect, WROTE.
+		const write = { path: "out.txt", content: "M-1" };
+		const v = judgeToolCase(
+			"write",
+			"M-1",
+			run({ events: calls("write", [write, { content: "M-1", path: "out.txt" }], "ok"), final: "WROTE", after: wrote }),
+		);
+		expect(v).toEqual({ ok: true, detail: "passed with 2 identical native write calls" });
+		const read = judgeToolCase(
+			"read",
+			"CODE-1",
+			run({
+				events: calls("read", [{ path: "notes.txt" }, { path: "notes.txt" }], "codeword: CODE-1"),
+				final: "CODE-1",
+			}),
+		);
+		expect(read.ok).toBe(true);
+	});
+	it("keeps a single call's verdict detail unchanged", () => {
+		const v = judgeToolCase(
+			"write",
+			"M-1",
+			run({ events: calls("write", [{ path: "out.txt", content: "M-1" }], "ok"), final: "WROTE", after: wrote }),
+		);
+		expect(v).toEqual({ ok: true, detail: "passed" });
+	});
+	it.each([
+		[
+			"repeated calls with different arguments",
+			calls(
+				"write",
+				[
+					{ path: "out.txt", content: "M-0" },
+					{ path: "out.txt", content: "M-1" },
+				],
+				"ok",
+			),
+			/2 native write calls differ in their arguments/,
+		],
+		[
+			"repeated calls whose arguments were not reported",
+			calls("write", [undefined, undefined], "ok"),
+			/2 native write calls differ in their arguments/,
+		],
+		[
+			"a repeat that erred",
+			calls(
+				"write",
+				[
+					{ path: "out.txt", content: "M-1" },
+					{ path: "out.txt", content: "M-1" },
+				],
+				"denied",
+				true,
+			),
+			/error/,
+		],
+		[
+			"a repeat alongside another tool (the r3 and r5 traces)",
+			[
+				{ type: "tool_execution_start", toolName: "write", args: { path: "out.txt", content: "M-1" } },
+				{ type: "tool_execution_start", toolName: "bash", args: { command: "cat out.txt" } },
+				{ type: "tool_execution_end", toolName: "bash", isError: true, result: { content: [] } },
+				{ type: "tool_execution_end", toolName: "write", isError: false, result: { content: [] } },
+				{ type: "turn_end", message: { role: "assistant", stopReason: "toolUse" } },
+				{ type: "turn_end", message: { role: "assistant", stopReason: "stop" } },
+			],
+			/called bash/,
+		],
+	] as const)("fails %s", (_n, events, pattern) => {
+		const v = judgeToolCase("write", "M-1", run({ events: [...events], final: "WROTE", after: wrote }));
+		expect(v.ok).toBe(false);
+		expect(v.detail).toMatch(pattern);
+	});
+	it("fails a repeated read when any result lacks the codeword", () => {
+		const events = [
+			{ type: "tool_execution_start", toolName: "read", args: { path: "notes.txt" } },
+			{ type: "tool_execution_start", toolName: "read", args: { path: "notes.txt" } },
+			{
+				type: "tool_execution_end",
+				toolName: "read",
+				isError: false,
+				result: { content: [{ type: "text", text: "codeword: CODE-1" }] },
+			},
+			{
+				type: "tool_execution_end",
+				toolName: "read",
+				isError: false,
+				result: { content: [{ type: "text", text: "nothing" }] },
+			},
+			{ type: "turn_end", message: { role: "assistant", stopReason: "toolUse" } },
+			{ type: "turn_end", message: { role: "assistant", stopReason: "stop" } },
+		];
+		expect(judgeToolCase("read", "CODE-1", run({ events, final: "CODE-1" })).detail).toMatch(/read result lacks/);
+	});
 	it.each([
 		[
 			"a textual claim with no native call",

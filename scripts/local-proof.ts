@@ -712,10 +712,25 @@ export interface ToolCaseRun {
 	after: Record<string, string>;
 }
 
+type ToolStart = { type: "tool_execution_start"; toolName?: unknown; args?: unknown };
+const toolStarts = (events: PiEvent[]) => events.filter((e) => e.type === "tool_execution_start") as ToolStart[];
+/** Arguments as canonical JSON (object keys sorted), so a repeat that only reorders keys still reads as identical. */
+const canonical = (v: unknown): string =>
+	Array.isArray(v)
+		? `[${v.map(canonical).join(",")}]`
+		: v !== null && typeof v === "object"
+			? `{${Object.keys(v)
+					.sort()
+					.map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+					.join(",")}}`
+			: JSON.stringify(v);
+
 /**
- * A tool case passes only on a native call of exactly the named tool, its correct result, the expected final
- * answer, at most three assistant turns, a self-settled session with complete usage and no unexpected file change.
- * A textual claim of tool use without the native call fails.
+ * A tool case passes only on native calls of exactly the named tool, each with its correct result, the expected
+ * final answer, at most three assistant turns, a self-settled session with complete usage and no unexpected file
+ * change. More than one call passes only when every call carries identical reported arguments (band-9627c4
+ * ruling: a byte-identical repeat proves the transport twice and the fixture check shows it had no further
+ * effect); the verdict detail records the repeat. A textual claim of tool use without the native call fails.
  */
 export function judgeToolCase(kind: (typeof CASE_TOOLS)[number], expected: string, run: ToolCaseRun): Verdict {
 	if (run.stop !== "settled") return no(`session ended ${run.stop}`);
@@ -723,14 +738,21 @@ export function judgeToolCase(kind: (typeof CASE_TOOLS)[number], expected: strin
 	const turns = turnEnds(run.events).length;
 	if (turns > CASE_TURNS) return no(`${turns} assistant turns, at most ${CASE_TURNS}`);
 	const calls = toolEnds(run.events);
-	if (calls.length !== 1) return no(`${calls.length} native tool calls, exactly one expected`);
-	const call = calls[0];
-	if (call.toolName !== kind) return no(`called ${String(call.toolName)}, expected ${kind}`);
-	if (call.isError !== false) return no(`${kind} returned an error: ${resultText(call).slice(0, 200)}`);
+	if (calls.length === 0) return no("0 native tool calls, at least one expected");
+	for (const call of calls) {
+		if (call.toolName !== kind) return no(`called ${String(call.toolName)}, expected ${kind}`);
+		if (call.isError !== false) return no(`${kind} returned an error: ${resultText(call).slice(0, 200)}`);
+	}
+	if (calls.length > 1) {
+		const starts = toolStarts(run.events);
+		const args = new Set(starts.map((s) => (s.args === undefined ? undefined : canonical(s.args))));
+		if (starts.length !== calls.length || args.size !== 1 || args.has(undefined))
+			return no(`${calls.length} native ${kind} calls differ in their arguments, identical repeats expected`);
+	}
 	const final = run.final ?? "";
 	const changed = Object.keys({ ...run.before, ...run.after }).filter((f) => run.before[f] !== run.after[f]);
 	if (kind === "read") {
-		if (!resultText(call).includes(expected)) return no("read result lacks the codeword");
+		if (!calls.every((c) => resultText(c).includes(expected))) return no("read result lacks the codeword");
 		if (!final.includes(expected)) return no("final answer lacks the codeword");
 		if (changed.length > 0) return no(`fixture changed: ${changed.join(", ")}`);
 	} else if (kind === "write") {
@@ -739,12 +761,12 @@ export function judgeToolCase(kind: (typeof CASE_TOOLS)[number], expected: strin
 		if (run.after["out.txt"] !== expected) return no(`out.txt holds ${JSON.stringify(run.after["out.txt"])}`);
 		if (!final.includes("WROTE")) return no("final answer lacks WROTE");
 	} else {
-		if (resultText(call).trim() !== expected)
-			return no(`bash printed ${JSON.stringify(resultText(call).slice(0, 200))}`);
+		const wrong = calls.find((c) => resultText(c).trim() !== expected);
+		if (wrong) return no(`bash printed ${JSON.stringify(resultText(wrong).slice(0, 200))}`);
 		if (!final.includes(expected)) return no("final answer lacks the marker");
 		if (changed.length > 0) return no(`fixture changed: ${changed.join(", ")}`);
 	}
-	return pass;
+	return calls.length === 1 ? pass : { ok: true, detail: `passed with ${calls.length} identical native ${kind} calls` };
 }
 
 type TurnUsage = { input?: unknown; output?: unknown; cacheRead?: unknown; cacheWrite?: unknown };
