@@ -18,6 +18,7 @@ import type { CodeSubject } from "../frozen-subject.ts";
 import { canonicalJson } from "../request.ts";
 import { type Packet, readClaudeRecipe, readReviewPin, requireSealedReviewSnapshot } from "../runtime/index.ts";
 import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
+import { type NativeRecipe, checkLocalSettings, nativeLimits, sealNativeRecipe } from "./native.ts";
 
 const FIXTURE_SHA = "e1fc6c0c22bb8569e6334fc9992d2b5073aa648b34be24f2c7f9a66f4b30abdd";
 const uid = () => process.geteuid?.();
@@ -40,17 +41,17 @@ export const scenarios = ["success", "cancel", "wall", "descendant", "lost-ack",
 export type Scenario = (typeof scenarios)[number];
 
 type Pin = { path: string; sha256: string };
-type SlotBinding = { id: string; effort: "medium" | "high"; output: string; scenario: Scenario };
+type SlotBinding = { id: string; effort: "medium" | "high"; output: string; scenario?: Scenario };
 type StateId = { directory: string; lock: string; journal: string };
 type CardData = {
-	schema: 1;
+	schema: 1 | 2;
 	host: string;
 	bootId: string;
 	state: StateId;
 	build: { commit: string; tree: string };
 	subject: CodeSubject;
 	model: typeof model;
-	limits: typeof limits;
+	limits: typeof limits | typeof nativeLimits;
 	recipe: Pin;
 	interpreter: Pin;
 	packet: Pin;
@@ -58,6 +59,7 @@ type CardData = {
 	rubric: Pin;
 	profile: Pin | null;
 	slots: Record<Slot, SlotBinding>;
+	native?: { recipe: Pin; settings: Pin; outside: Pin; credential: Pin };
 };
 export type Card = {
 	root: string;
@@ -66,6 +68,7 @@ export type Card = {
 	data: CardData;
 	recipe: ReturnType<typeof readClaudeRecipe>;
 	packet: Packet;
+	native?: NativeRecipe;
 };
 export type PreparedFixture = {
 	build: CardData["build"];
@@ -76,6 +79,8 @@ export type PreparedFixture = {
 	profilePath: string | null;
 	scenarios?: Partial<Record<Slot, Scenario>>;
 };
+
+type PreparedNative = Omit<PreparedFixture, "scenarios"> & { native: NonNullable<CardData["native"]> };
 
 export const bootIdentity = () => ({
 	host: hostname(),
@@ -240,11 +245,12 @@ export function openCard(path: string, digest: string): Card {
 	const boot = bootIdentity();
 	if (
 		canonicalJson(data) !== bytes.toString("utf8") ||
-		data.schema !== 1 ||
+		(data.schema !== 1 && data.schema !== 2) ||
+		(data.schema === 2) !== Boolean(data.native) ||
 		data.host !== boot.host ||
 		data.bootId !== boot.bootId ||
 		data.model !== model ||
-		canonicalJson(data.limits) !== canonicalJson(limits) ||
+		canonicalJson(data.limits) !== canonicalJson(data.native ? nativeLimits : limits) ||
 		canonicalJson(data.state) !== canonicalJson(stateId(state)) ||
 		data.subject.kind !== "git" ||
 		!gitId.test(data.build.commit) ||
@@ -252,7 +258,10 @@ export function openCard(path: string, digest: string): Card {
 		Object.keys(data.slots).length !== slotNames.length
 	)
 		throw Error("review card binding or host/boot differs");
-	const recipe = recipeAt(root, data.recipe, data.interpreter);
+	const native = data.native ? openNativeRecipe(root, data.native, data.interpreter) : undefined;
+	const recipe = native?.recipe ?? recipeAt(root, data.recipe, data.interpreter);
+	if (native && canonicalJson(native.input.claude) !== canonicalJson(data.recipe))
+		throw Error("native card recipe differs from its binding");
 	const ids = new Set<string>();
 	for (const slot of slotNames) {
 		const binding = data.slots[slot];
@@ -261,26 +270,48 @@ export function openCard(path: string, digest: string): Card {
 			!uuid.test(binding.id) ||
 			ids.has(binding.id) ||
 			!["medium", "high"].includes(binding.effort) ||
-			!scenarios.includes(binding.scenario) ||
-			binding.output !== join(recipe.configDir, binding.id)
+			(data.native
+				? binding.scenario !== undefined || binding.effort !== "medium"
+				: binding.scenario === undefined || !scenarios.includes(binding.scenario)) ||
+			binding.output !== join(data.native ? join(root, "slots") : recipe.configDir, binding.id)
 		)
 			throw Error("invalid review reservation binding");
 		ids.add(binding.id);
 		privateDir(binding.output);
 		const scenario = join(binding.output, "scenario");
-		checkPin({ path: scenario, sha256: sha(binding.scenario) }, scenario, "fixture scenario", true);
+		if (binding.scenario !== undefined)
+			checkPin({ path: scenario, sha256: sha(binding.scenario) }, scenario, "fixture scenario", true);
 	}
-	return { path, digest, root, data, recipe, packet: verifyInput(root, data) };
+	return { path, digest, root, data, recipe, packet: verifyInput(root, data), native: native?.input };
 }
 
-export function initializeCard(root: string, input: PreparedFixture): Card {
+function openNativeRecipe(root: string, native: NonNullable<CardData["native"]>, interpreter: Pin) {
+	if (
+		native.recipe.path !== join(root, "native.json") ||
+		interpreter.path !== realpathSync(process.execPath) ||
+		sha(readFileSync(interpreter.path)) !== interpreter.sha256
+	)
+		throw Error("native card manifest or gate interpreter differs from its pin");
+	checkLocalSettings(root, native.settings);
+	checkPin(native.outside, join(root, "outside-canary"), "outside canary", true);
+	checkPin(native.credential, join(root, "credential-canary"), "credential lookalike", true);
+	return sealNativeRecipe(root, native.recipe);
+}
+
+export function initializeCard(root: string, input: PreparedFixture | PreparedNative): Card {
 	privateDir(root);
 	const state = join(root, "state");
 	mkdirSync(state, { mode: 0o700 });
 	const interpreter = realpathSync(process.execPath);
 	const recipePin = { path: input.recipePath, sha256: sha(readFileSync(input.recipePath)) };
 	const nodePin = { path: interpreter, sha256: sha(readFileSync(interpreter)) };
-	const recipe = recipeAt(root, recipePin, nodePin);
+	const native = "native" in input ? input.native : undefined;
+	const nativeRecipe = native ? openNativeRecipe(root, native, nodePin) : undefined;
+	const recipe = nativeRecipe?.recipe ?? recipeAt(root, recipePin, nodePin);
+	if (nativeRecipe && canonicalJson(nativeRecipe.input.claude) !== canonicalJson(recipePin))
+		throw Error("native card recipe differs from its input binding");
+	const slotsRoot = native ? join(root, "slots") : recipe.configDir;
+	if (native) mkdirSync(slotsRoot, { mode: 0o700 });
 	writeNew(join(state, "lock"), "", 0o600);
 	const log = new EventLog(join(state, "journal.jsonl"));
 	mkdirSync(join(state, "witnesses"), { mode: 0o700 });
@@ -290,22 +321,28 @@ export function initializeCard(root: string, input: PreparedFixture): Card {
 	const slots = {} as Record<Slot, SlotBinding>;
 	for (const slot of slotNames) {
 		const id = randomUUID();
-		const output = join(recipe.configDir, id);
-		const scenario = input.scenarios?.[slot] ?? (slot === "band-cancellation" ? "cancel" : "success");
-		if (!scenarios.includes(scenario)) throw Error("unknown fixture scenario");
+		const output = join(slotsRoot, id);
+		const scenario = native
+			? undefined
+			: (("scenarios" in input ? input.scenarios?.[slot] : undefined) ??
+				(slot === "band-cancellation" ? "cancel" : "success"));
 		mkdirSync(output, { mode: 0o700 });
-		writeNew(join(output, "scenario"), scenario, 0o400);
+		if (scenario !== undefined) {
+			if (!scenarios.includes(scenario)) throw Error("unknown fixture scenario");
+			writeNew(join(output, "scenario"), scenario, 0o400);
+		}
 		syncDirectoryEntries(output);
 		slots[slot] = { id, effort: "medium", output, scenario };
 	}
 	const data: CardData = {
-		schema: 1,
+		schema: native ? 2 : 1,
 		...bootIdentity(),
 		state: stateId(state),
 		build: input.build,
 		subject: input.subject,
 		model,
-		limits,
+		limits: native ? nativeLimits : limits,
+		native,
 		recipe: recipePin,
 		interpreter: nodePin,
 		slots,
@@ -323,7 +360,7 @@ export function initializeCard(root: string, input: PreparedFixture): Card {
 	witnessRecord(state, 1);
 	log.append("genesis", { card: digest, packet: data.packet.sha256 });
 	writeNew(path, bytes, 0o400);
-	syncDirectoryEntries(recipe.configDir);
+	syncDirectoryEntries(slotsRoot);
 	syncDirectoryEntries(state);
 	syncDirectoryEntries(root);
 	syncDirectoryEntries(dirname(root));

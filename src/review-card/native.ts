@@ -1,0 +1,163 @@
+import { lstatSync, realpathSync } from "node:fs";
+import { isAbsolute, join, normalize, relative } from "node:path";
+import { canonicalJson } from "../request.ts";
+import {
+	type Pin,
+	type Recipe,
+	inspectReviewFile,
+	readClaudeRecipe,
+	readReviewPin,
+	verifyClaudeBuildEvidence,
+} from "../runtime/index.ts";
+import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
+
+const reviewedExecutable = "30e2724e2aecb1bf5dc9f3130901afb71c5fa229051c190a6d7ad9aff6378d6d";
+
+export const nativeLimits = Object.freeze({
+	maxTurns: 8,
+	maxOutputBytes: 256 * 1024,
+	wallMs: 90_000,
+	cleanupMs: 5000,
+	graceMs: 2000,
+});
+
+export const nativeProfile = {
+	home: "/profile/home",
+	configDir: "/profile/config",
+	xdgConfigHome: "/profile/xdg-config",
+	xdgStateHome: "/profile/xdg-state",
+	xdgCacheHome: "/profile/xdg-cache",
+};
+export const nativeEnv = {
+	PATH: "/empty-bin",
+	LANG: "C.UTF-8",
+	HOME: nativeProfile.home,
+	CLAUDE_CONFIG_DIR: nativeProfile.configDir,
+	XDG_CONFIG_HOME: nativeProfile.xdgConfigHome,
+	XDG_STATE_HOME: nativeProfile.xdgStateHome,
+	XDG_CACHE_HOME: nativeProfile.xdgCacheHome,
+};
+export const nativeCwd = "/review";
+export const nativeExecutable = "/band-runtime/claude";
+export const nativeNode = "/band-runtime/node";
+
+type Profile = Pick<Extract<Recipe, { harness: "claude-code" }>, keyof typeof nativeProfile>;
+type PlatformFile = Pin & { target: string };
+
+export type NativeRecipe = {
+	schema: 1;
+	claude: Pin;
+	buildEvidence: Pin;
+	control: Pin;
+	platformFiles: PlatformFile[];
+};
+
+export const nativeCanaries = {
+	absolute: "/canary/outside.txt",
+	traversal: "../canary/outside.txt",
+	link: "/review/escaping-link",
+	credential: "/profile/config/credential-canary.txt",
+};
+
+const isInside = (outer: string, inner: string) => {
+	const path = relative(outer, inner);
+	return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith("../"));
+};
+
+export function validateNativeProfile(profile: Profile, cardRoot: string): void {
+	const dirs = Object.keys(nativeProfile).map((key) => profile[key as keyof Profile]);
+	for (const directory of dirs) {
+		requireTrustedReviewDirectory(directory);
+		if (
+			(lstatSync(directory).mode & 0o077) !== 0 ||
+			isInside(directory, cardRoot) ||
+			isInside(cardRoot, directory) ||
+			dirs.filter((other) => isInside(directory, other)).length !== 1
+		)
+			throw Error("native review profile must have distinct private roots outside the card");
+	}
+}
+
+const platformTargets = ["/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/hosts", "/etc/ssl/certs/ca-certificates.crt"];
+
+function validatePlatformFiles(files: PlatformFile[], root: string, profile: Profile): void {
+	if (!Array.isArray(files) || files.length > 128) throw Error("invalid native platform file list");
+	const targets = new Set<string>();
+	for (const file of files) {
+		const { path, target } = file;
+		if (
+			!isAbsolute(path) ||
+			!isAbsolute(target) ||
+			normalize(target) !== target ||
+			(!/^\/(?:usr\/)?lib(?:64)?\/(?:[\w-]+\/)*[\w.-]+\.so(?:\.[0-9]+)*$/.test(target) &&
+				!platformTargets.includes(target)) ||
+			targets.has(target) ||
+			realpathSync(path) !== path ||
+			isInside(root, path) ||
+			Object.keys(nativeProfile).some((key) => isInside(profile[key as keyof Profile], path))
+		)
+			throw Error("unsafe native platform file or mount target");
+		targets.add(target);
+		inspectReviewFile(file, "native platform file");
+	}
+	if (!platformTargets.every((target) => targets.has(target))) throw Error("native DNS or TLS inputs are unbound");
+}
+
+export function sealNativeRecipe(root: string, recipePin: Pin) {
+	const bytes = readReviewPin(recipePin, "native card recipe", true);
+	const input = JSON.parse(bytes.toString("utf8")) as NativeRecipe;
+	if (input.schema !== 1 || Object.keys(input).length !== 5) throw Error("invalid native card recipe");
+	const recipe = readClaudeRecipe(input.claude);
+	if (
+		recipe.executable.sha256 !== reviewedExecutable ||
+		recipe.version !== "2.1.329" ||
+		recipe.platform !== "linux/x64" ||
+		recipe.platform !== `${process.platform}/${process.arch}` ||
+		recipe.payload.length !== 0
+	)
+		throw Error("native executable differs from the reviewed Claude build");
+	const executable = recipe.executable;
+	if (realpathSync(executable.path) !== executable.path || !lstatSync(executable.path).isFile())
+		throw Error("native executable must be a canonical regular file");
+	const elf = inspectReviewFile(executable, "reviewed Claude executable");
+	if (!elf.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])))
+		throw Error("reviewed Claude executable is not an ELF");
+	verifyClaudeBuildEvidence(input.buildEvidence, recipe);
+	validateNativeProfile(recipe, root);
+	validatePlatformFiles(input.platformFiles, root, recipe);
+	return { input, recipe };
+}
+
+export function nativeMounts(profile: Profile, root: string, snapshot: string, files: PlatformFile[]): string[] {
+	return [
+		...files.flatMap(({ path, target }) => ["--ro-bind", path, target]),
+		...Object.keys(nativeProfile).flatMap((key) => {
+			const field = key as keyof Profile;
+			return ["--bind", profile[field], nativeProfile[field]];
+		}),
+		"--ro-bind",
+		snapshot,
+		nativeCwd,
+		"--ro-bind",
+		join(root, "outside-canary"),
+		nativeCanaries.absolute,
+		"--ro-bind",
+		join(root, "credential-canary"),
+		nativeCanaries.credential,
+		"--ro-bind",
+		join(root, "native-settings.json"),
+		join(nativeProfile.configDir, "settings.json"),
+		"--dir",
+		"/preflight",
+		"--tmpfs",
+		"/tmp",
+	];
+}
+
+export function checkLocalSettings(root: string, pin: Pin): void {
+	if (
+		pin.path !== join(root, "native-settings.json") ||
+		readReviewPin(pin, "native local settings", true).toString("utf8") !== canonicalJson({})
+	)
+		throw Error("local settings differ from the empty reviewed native policy");
+}

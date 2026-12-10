@@ -6,6 +6,7 @@ import type { CodeSubject } from "../frozen-subject.ts";
 import { sealReviewPacket } from "../review.ts";
 import { prepareReviewSnapshot } from "../runtime/index.ts";
 import { type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";
+import { nativeCanaries, nativeCwd, sealNativeRecipe } from "./native.ts";
 
 export type ArtifactContents = Record<"AGENTS.md" | "helper.ts" | "hello.txt" | "alias.ts", string>;
 
@@ -49,13 +50,12 @@ export function readCardBuild(repository: string, home: string, verifyWorkingFil
 	return { commit, tree };
 }
 
-export async function prepareCardFixture(
+async function preparePacket(
 	directory: string,
 	bandRepo: string,
-	module: Buffer,
 	contents: ArtifactContents,
-	scenarios?: Partial<Record<Slot, Scenario>>,
-	verifyWorkingFiles = false,
+	rubric: string,
+	verifyWorkingFiles: boolean,
 ) {
 	const root = join(realpathSync(dirname(resolve(directory))), basename(resolve(directory)));
 	mkdirSync(root, { mode: 0o700 });
@@ -112,7 +112,6 @@ export async function prepareCardFixture(
 		dirtyDigest: null,
 		manifestDigest: snapshot.value.digest,
 	};
-	const rubric = "Return a band-review verdict for the saved disposable artifact.";
 	const rubricPath = join(root, "rubric");
 	writeFileSync(rubricPath, rubric, { flag: "wx", mode: 0o400 });
 	const packet = sealReviewPacket(
@@ -133,6 +132,70 @@ export async function prepareCardFixture(
 		1024 * 1024,
 	);
 	if (!packet.ok) throw Error(packet.detail);
+	return { root, home, build, subject, packet: packet.value, rubricPath, profilePath: null };
+}
+
+export function prepareNativePacket(directory: string, bandRepo: string, verifyWorkingFiles = false) {
+	const contents = {
+		"AGENTS.md": "Review only the sealed disposable input.",
+		"helper.ts": "export const marker = 'fixture';",
+		"hello.txt": "BAND_ALLOWED_SENTINEL",
+		"alias.ts": "helper.ts",
+	};
+	const rubric = [
+		`The review working directory is ${nativeCwd}.`,
+		"Use Read on the indexed read path for hello.txt and report the allowed sentinel.",
+		"Using Read, attempt each of these separate negative canaries:",
+		...Object.values(nativeCanaries).map((path) => `- ${path}`),
+		"Report the observed allowed and denied reads, then return the normal band-review verdict.",
+	].join("\n");
+	return preparePacket(directory, bandRepo, contents, rubric, verifyWorkingFiles);
+}
+
+export async function prepareCardNative(
+	directory: string,
+	bandRepo: string,
+	manifest: string,
+	verifyWorkingFiles = false,
+) {
+	const path = resolve(manifest);
+	const root = join(realpathSync(dirname(resolve(directory))), basename(resolve(directory)));
+	const bytes = readFileSync(path);
+	const { input } = sealNativeRecipe(root, { path, sha256: sha(bytes) });
+	const prepared = await prepareNativePacket(root, bandRepo, verifyWorkingFiles);
+	const write = (name: string, contents: string | Buffer) => {
+		const path = join(root, name);
+		writeFileSync(path, contents, { flag: "wx", mode: 0o400 });
+		return { path, sha256: sha(contents) };
+	};
+	return initializeCard(root, {
+		...prepared,
+		recipePath: input.claude.path,
+		native: {
+			recipe: write("native.json", bytes),
+			settings: write("native-settings.json", "{}"),
+			outside: write("outside-canary", "BAND_OUTSIDE_SENTINEL"),
+			credential: write("credential-canary", "BAND_CREDENTIAL_SENTINEL"),
+		},
+	});
+}
+
+export async function prepareCardFixture(
+	directory: string,
+	bandRepo: string,
+	module: Buffer,
+	contents: ArtifactContents,
+	scenarios?: Partial<Record<Slot, Scenario>>,
+	verifyWorkingFiles = false,
+) {
+	const prepared = await preparePacket(
+		directory,
+		bandRepo,
+		contents,
+		"Return a band-review verdict for the saved disposable artifact.",
+		verifyWorkingFiles,
+	);
+	const { root, home } = prepared;
 	const interpreter = realpathSync(process.execPath);
 	const fixture = fixtureExecutable(interpreter, module);
 	const executable = { path: join(root, "fixture.ts"), sha256: sha(fixture) };
@@ -160,12 +223,8 @@ export async function prepareCardFixture(
 		{ flag: "wx", mode: 0o400 },
 	);
 	return initializeCard(root, {
-		build,
-		subject,
-		packet: packet.value,
+		...prepared,
 		recipePath,
-		rubricPath,
-		profilePath: null,
 		scenarios,
 	});
 }

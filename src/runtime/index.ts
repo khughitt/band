@@ -26,6 +26,7 @@ export {
 	checkStagedPiRuntime,
 	productionReviewVerification,
 	verifyReviewRoute,
+	verifyClaudeBuildEvidence,
 	type Checked,
 	type Control,
 	type Facts,
@@ -61,6 +62,7 @@ export {
 } from "./pi-review.ts";
 export {
 	type ReviewLaunchWindow,
+	inspectReviewFile,
 	readClaudeRecipe,
 	readReviewPin,
 	reviewFundingStamp,

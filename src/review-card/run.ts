@@ -93,6 +93,7 @@ export async function runCardSlot(
 	testBackend?: CardBackend,
 ): Promise<CardResult> {
 	signal.throwIfAborted();
+	if (card.native) throw Error("native card admission is unavailable");
 	const backend = testBackend ?? hostCardBackend(card);
 	signal.throwIfAborted();
 	const reservation = reserve(card, name);

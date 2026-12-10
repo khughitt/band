@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import type { Duplex, Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Exit, Running, SpawnSpec } from "../scopes.ts";
@@ -11,6 +12,7 @@ import {
 	observeProcess,
 	startTicks,
 } from "./journal.ts";
+import { type NativeRecipe, nativeCwd, nativeEnv, nativeExecutable, nativeMounts, nativeNode } from "./native.ts";
 
 export type Cleanup = { term: boolean; escalated: boolean };
 export type LaunchGate = {
@@ -142,7 +144,13 @@ function childOf(init: ProcessIdentity, wrapper: ProcessIdentity): ProcessIdenti
 	}
 }
 
-export function startCardSandbox(spec: SpawnSpec, gate: LaunchGate, argv: string[], executable = bwrap): Running {
+export function startCardSandbox(
+	spec: SpawnSpec,
+	gate: LaunchGate,
+	argv: string[],
+	executable = bwrap,
+	policy: Pick<Card["data"]["limits"], "cleanupMs" | "graceMs"> = limits,
+): Running {
 	const child = spawn(executable, argv, { env: hostEnv, stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"] });
 	const release = child.stdio[3] as Duplex;
 	const info = child.stdio[4] as Readable;
@@ -161,7 +169,7 @@ export function startCardSandbox(spec: SpawnSpec, gate: LaunchGate, argv: string
 	let cleanupStarted: number | undefined;
 	const cleanupDeadline = () => {
 		cleanupStarted ??= performance.now();
-		return cleanupStarted + limits.cleanupMs;
+		return cleanupStarted + policy.cleanupMs;
 	};
 	let stopping: Promise<void> | undefined;
 	let failure: string | undefined;
@@ -199,7 +207,7 @@ export function startCardSandbox(spec: SpawnSpec, gate: LaunchGate, argv: string
 			const end = cleanupDeadline();
 			if (released && identities) {
 				term = signalIdentity(identities.inner, 15, Math.min(500, end - performance.now()));
-				if (await until(where, Math.min(end, now + limits.graceMs))) {
+				if (await until(where, Math.min(end, now + policy.graceMs))) {
 					cleanupProofAtStop = true;
 					return;
 				}
@@ -256,7 +264,7 @@ export function startCardSandbox(spec: SpawnSpec, gate: LaunchGate, argv: string
 		if (closed && identities && !stopping && !naturalProof) {
 			const end = cleanupDeadline();
 			// Bubblewrap can report the command exit while its init is still reaping.
-			naturalProof = Boolean(await until(absence, Math.min(end, performance.now() + limits.graceMs)));
+			naturalProof = Boolean(await until(absence, Math.min(end, performance.now() + policy.graceMs)));
 			if (!naturalProof && !stopping) {
 				escalate(end);
 				naturalProof = Boolean(await until(absence, end));
@@ -348,4 +356,143 @@ export function hostCardBackend(card: Card): CardBackend {
 		];
 		return startCardSandbox(spec, gate, argv);
 	};
+}
+
+type NativeSandbox = {
+	root: string;
+	snapshot: string;
+	profile: Pick<Card["recipe"], "home" | "configDir" | "xdgConfigHome" | "xdgStateHome" | "xdgCacheHome">;
+	platformFiles: NativeRecipe["platformFiles"];
+	node: string;
+	executable: string;
+	network: boolean;
+	check: boolean;
+};
+
+export function startNativeSandbox(
+	input: NativeSandbox,
+	spec: SpawnSpec,
+	gate: LaunchGate,
+	policy: Pick<Card["data"]["limits"], "cleanupMs" | "graceMs">,
+): Running {
+	if (spec.argv[0] !== nativeExecutable || spec.cwd !== input.snapshot || spec.output !== "pipe")
+		throw Error("native sandbox command differs from its binding");
+	const env = Object.entries(nativeEnv).flatMap(([key, value]) => ["--setenv", key, value]);
+	const argv = [
+		"--unshare-pid",
+		...(!input.network ? ["--unshare-net"] : []),
+		"--die-with-parent",
+		"--clearenv",
+		"--proc",
+		"/proc",
+		"--dev",
+		"/dev",
+		...nativeMounts(input.profile, input.root, input.snapshot, input.platformFiles),
+		"--ro-bind",
+		input.node,
+		nativeNode,
+		"--ro-bind",
+		input.executable,
+		nativeExecutable,
+		...env,
+		"--chdir",
+		input.check ? "/preflight" : nativeCwd,
+		"--info-fd",
+		"4",
+		"--",
+		nativeNode,
+		"--input-type=module",
+		"-e",
+		gateSource,
+		"--",
+		...spec.argv,
+	];
+	return startCardSandbox(spec, gate, argv, bwrap, policy);
+}
+
+export function nativeSandbox(
+	card: Card,
+	network: boolean,
+	check: boolean,
+	profile: NativeSandbox["profile"] = card.recipe,
+): NativeSandbox {
+	if (!card.native) throw Error("native card required");
+	return {
+		root: card.root,
+		snapshot: card.packet.snapshot.root,
+		profile,
+		platformFiles: card.native.platformFiles,
+		node: card.data.interpreter.path,
+		executable: card.recipe.executable.path,
+		network,
+		check,
+	};
+}
+
+export async function checkNativeCard(card: Card, signal: AbortSignal): Promise<{ version: string; cleanup: boolean }> {
+	if (!card.native) throw Error("native card required");
+	signal.throwIfAborted();
+	const root = mkdtempSync(join(card.root, "native-check-"));
+	let verified = false;
+	try {
+		const profile = {
+			home: join(root, "home"),
+			configDir: join(root, "config"),
+			xdgConfigHome: join(root, "xdg-config"),
+			xdgStateHome: join(root, "xdg-state"),
+			xdgCacheHome: join(root, "xdg-cache"),
+		};
+		for (const path of Object.values(profile)) mkdirSync(path, { mode: 0o700 });
+		const deadline = performance.now() + 15_000;
+		const running = startNativeSandbox(
+			nativeSandbox(card, false, true, profile),
+			{
+				unit: "native-version-check",
+				argv: [nativeExecutable, "--version"],
+				cwd: card.packet.snapshot.root,
+				output: "pipe",
+				env: nativeEnv,
+			},
+			{
+				recordLaunch() {},
+				remainingMs: () => deadline - performance.now(),
+				settled(proof) {
+					verified = proof.kind === "scope-empty";
+				},
+			},
+			card.data.limits,
+		);
+		const stop = () => {
+			void running.stop();
+		};
+		signal.addEventListener("abort", stop, { once: true });
+		try {
+			if (signal.aborted) stop();
+			running.child.stdin?.end();
+			let stdout = "";
+			let size = 0;
+			const onData = (chunk: Buffer, stdoutChunk: boolean) => {
+				size += chunk.length;
+				if (size > 64 * 1024) stop();
+				else if (stdoutChunk) stdout += chunk.toString("utf8");
+			};
+			running.child.stdout?.on("data", (chunk: Buffer) => onData(chunk, true));
+			running.child.stderr?.on("data", (chunk: Buffer) => onData(chunk, false));
+			const exit = await running.done;
+			if (
+				!verified ||
+				exit.code !== 0 ||
+				exit.stopped ||
+				exit.timedOut ||
+				exit.error ||
+				stdout.trim().split(/\s+/, 1)[0] !== card.recipe.version
+			)
+				throw Error("network-denied native version check or cleanup failed");
+			return { version: card.recipe.version, cleanup: true };
+		} finally {
+			signal.removeEventListener("abort", stop);
+		}
+	} finally {
+		if (verified) rmSync(root, { recursive: true });
+	}
 }

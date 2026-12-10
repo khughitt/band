@@ -1,4 +1,4 @@
-// Offline qualification of one disposable Claude review card.
+// Supervised qualification of one disposable Claude review card.
 export {
 	type Card,
 	type PreparedFixture,
@@ -9,5 +9,6 @@ export {
 	slotNames,
 } from "./card.ts";
 export { type Disposition, type Reservation, reconcile, reserve } from "./journal.ts";
-export { prepareCardFixture, readCardBuild } from "./prepare.ts";
+export { prepareCardFixture, prepareCardNative, prepareNativePacket, readCardBuild } from "./prepare.ts";
 export { type CardResult, cardSpawner, runCardSlot } from "./run.ts";
+export { checkNativeCard } from "./sandbox.ts";

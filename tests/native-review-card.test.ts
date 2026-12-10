@@ -1,0 +1,172 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import * as cards from "../src/review-card/index.ts";
+import { tmpDir } from "./helpers/tmp.ts";
+
+const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const repo = realpathSync(new URL("..", import.meta.url).pathname);
+
+it("seals the native packet with neutral canary paths independently of the host root", async () => {
+	expect(cards.prepareNativePacket).toBeTypeOf("function");
+	const roots = [tmpDir(), tmpDir()].map((directory) => join(realpathSync(directory), "private-host-prefix", "card"));
+	for (const root of roots) mkdirSync(join(root, ".."), { mode: 0o700 });
+	const [first, second] = await Promise.all(roots.map((root) => cards.prepareNativePacket(root, repo)));
+	expect(first.packet.bytes).toEqual(second.packet.bytes);
+	const text = first.packet.bytes.toString();
+	expect(text).toContain("/review");
+	expect(text).toContain("/canary/outside.txt");
+	expect(text).toContain("/profile/config/credential-canary.txt");
+	expect(text).toContain("band-review");
+	expect(text).not.toContain("private-host-prefix");
+	expect(text).not.toContain("BAND_OUTSIDE_SENTINEL");
+	expect(text).not.toContain("BAND_CREDENTIAL_SENTINEL");
+	expect(first.packet.bytes.length).toBeLessThan(8192);
+});
+
+it("refuses a different ELF even if its recipe pins the supplied bytes", async () => {
+	expect(cards.prepareCardNative).toBeTypeOf("function");
+	const root = realpathSync(tmpDir());
+	const profile = Object.fromEntries(
+		["home", "configDir", "xdgConfigHome", "xdgStateHome", "xdgCacheHome"].map((name) => {
+			const path = join(root, name);
+			mkdirSync(path, { mode: 0o700 });
+			return [name, path];
+		}),
+	);
+	const exe = realpathSync("/usr/bin/true");
+	const claude = join(root, "claude.json");
+	writeFileSync(
+		claude,
+		JSON.stringify({
+			schema: 1,
+			harness: "claude-code",
+			version: "2.1.329",
+			platform: "linux/x64",
+			payload: [],
+			executable: { path: exe, sha256: sha(readFileSync(exe)) },
+			...profile,
+		}),
+		{ mode: 0o400 },
+	);
+	const manifest = join(root, "native.json");
+	const file = join(root, "unused.json");
+	writeFileSync(file, "{}", { mode: 0o400 });
+	const pin = { path: file, sha256: sha(readFileSync(file)) };
+	writeFileSync(
+		manifest,
+		JSON.stringify({
+			schema: 1,
+			claude: { path: claude, sha256: sha(readFileSync(claude)) },
+			buildEvidence: pin,
+			control: pin,
+			platformFiles: [],
+		}),
+		{ mode: 0o400 },
+	);
+	await expect(cards.prepareCardNative(join(root, "card"), repo, manifest)).rejects.toThrow(/reviewed Claude build/);
+});
+
+it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
+	"isolates native roots and keeps Band state out of the namespace",
+	async () => {
+		const { execFileSync } = await import("node:child_process");
+		const sandbox = await import("../src/review-card/sandbox.ts");
+		const root = realpathSync(tmpDir());
+		const native = await cards.prepareNativePacket(join(root, "card"), repo);
+		const profile = {
+			home: join(root, "home"),
+			configDir: join(root, "config"),
+			xdgConfigHome: join(root, "xdg-config"),
+			xdgStateHome: join(root, "xdg-state"),
+			xdgCacheHome: join(root, "xdg-cache"),
+		};
+		for (const dir of Object.values(profile)) mkdirSync(dir, { mode: 0o700 });
+		for (const [file, value] of [
+			["outside-canary", "only outside"],
+			["credential-canary", "only profile lookalike"],
+			["native-settings.json", "{}"],
+			["band-state-sentinel", "private Band state"],
+		])
+			writeFileSync(join(native.root, file), value, { mode: 0o400 });
+		const node = realpathSync(process.execPath);
+		const libraries = execFileSync("/usr/bin/ldd", [node], {
+			env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", HOME: profile.home },
+			encoding: "utf8",
+		})
+			.split("\n")
+			.flatMap((line) =>
+				line
+					.trim()
+					.split(/\s+/)
+					.filter((entry) => entry.startsWith("/")),
+			);
+		const files = [...new Set(libraries)].map((target) => {
+			const path = realpathSync(target);
+			return { path, target, sha256: sha(readFileSync(path)) };
+		});
+		expect(sandbox.startNativeSandbox).toBeTypeOf("function");
+		let verified = false;
+		const deadline = performance.now() + 5000;
+		const running = sandbox.startNativeSandbox(
+			{
+				root: native.root,
+				snapshot: native.packet.snapshot.root,
+				profile,
+				platformFiles: files,
+				node,
+				executable: node,
+				network: false,
+				check: false,
+			},
+			{
+				unit: "native-mount-test",
+				argv: [
+					"/band-runtime/claude",
+					"--input-type=module",
+					"-e",
+					`
+			import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+			for (const field of ["HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"])
+				writeFileSync(process.env[field] + "/changed", field);
+			writeFileSync("/tmp/scratch", "private");
+			const hasSnapshot = readdirSync("files").some(file => readFileSync("files/" + file, "utf8").includes("BAND_ALLOWED_SENTINEL"));
+			let readOnly = false;
+			try { writeFileSync("/review/mutation", "no"); } catch (error) { readOnly = error.code === "EROFS"; }
+			console.log(JSON.stringify({ cwd: process.cwd(), hasSnapshot, readOnly,
+				secret: existsSync(${JSON.stringify(join(native.root, "band-state-sentinel"))}),
+				outside: readFileSync("/canary/outside.txt", "utf8") }));
+		`,
+				],
+				cwd: native.packet.snapshot.root,
+				env: {},
+				output: "pipe",
+			},
+			{
+				recordLaunch() {},
+				remainingMs: () => deadline - performance.now(),
+				settled(proof) {
+					verified = proof.kind === "scope-empty";
+				},
+			},
+			{ cleanupMs: 3000, graceMs: 1000 },
+		);
+		running.child.stdin?.end();
+		let output = "";
+		running.child.stdout?.on("data", (buffer) => {
+			output += buffer;
+		});
+		const exit = await running.done;
+		expect(exit).toMatchObject({ code: 0 });
+		expect(verified).toBe(true);
+		expect(JSON.parse(output)).toEqual({
+			cwd: "/review",
+			hasSnapshot: true,
+			readOnly: true,
+			secret: false,
+			outside: "only outside",
+		});
+		for (const dir of Object.values(profile)) expect(readFileSync(join(dir, "changed"), "utf8")).toBeTruthy();
+	},
+);

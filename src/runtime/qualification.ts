@@ -239,12 +239,18 @@ function json(bytes: Buffer, field: string): unknown {
 }
 
 const MAX_INPUT = 1024 * 1024;
-type PinRead = { copy?: { path: string; mode: number }; staged?: boolean; metadata?: boolean; sealed?: boolean };
+type PinRead = {
+	copy?: { path: string; mode: number };
+	staged?: boolean;
+	metadata?: boolean;
+	sealed?: boolean;
+	inspect?: boolean;
+};
 
 function pinned(
 	ref: Pin,
 	field: string,
-	{ copy, staged = false, metadata = false, sealed = false }: PinRead = {},
+	{ copy, staged = false, metadata = false, sealed = false, inspect = false }: PinRead = {},
 ): Buffer {
 	let fd: number | undefined;
 	let output: number | undefined;
@@ -252,8 +258,13 @@ function pinned(
 		if (realpathSync(ref.path) !== ref.path) return invalid(`${field} resolves through a link`);
 		fd = openSync(ref.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
 		const before = fstatSync(fd, { bigint: true });
-		const bounded = metadata || (!copy && !staged);
-		if (!before.isFile() || (before.mode & 0o022n) !== 0n || (bounded && before.size > MAX_INPUT))
+		const bounded = metadata || (!copy && !staged && !inspect);
+		if (
+			!before.isFile() ||
+			(before.mode & 0o022n) !== 0n ||
+			(bounded && before.size > MAX_INPUT) ||
+			(inspect && before.size > 512n * 1024n * 1024n)
+		)
 			return invalid(`${field} is not a bounded trusted regular file`);
 		if (
 			(staged || sealed) &&
@@ -274,7 +285,7 @@ function pinned(
 			if (size > before.size) return bad("review-route-pin-changed", `${field} changed during verification`);
 			const bytes = read.subarray(0, n);
 			hash.update(bytes);
-			if (copy ? chunks.length === 0 : bounded) chunks.push(Buffer.from(bytes));
+			if (copy || inspect ? chunks.length === 0 : bounded) chunks.push(Buffer.from(bytes));
 			if (output !== undefined) {
 				let offset = 0;
 				while (offset < n) offset += writeSync(output, bytes, offset, n - offset);
@@ -496,6 +507,22 @@ export const productionReviewVerification: VerifyDeps = {
 
 export function readClaudeRecipe(pin: Pin): Extract<Recipe, { harness: "claude-code" }> {
 	return claudeRecipe(json(pinned(pin, "recipe"), "recipe"), "recipe");
+}
+
+export function verifyClaudeBuildEvidence(ref: Pin, recipe: Extract<Recipe, { harness: "claude-code" }>): void {
+	const field = "native build evidence";
+	const evidence = buildEvidence(json(pinned(ref, field, { sealed: true }), field), field);
+	if (
+		evidence.harness !== recipe.harness ||
+		evidence.version !== recipe.version ||
+		evidence.platform !== recipe.platform ||
+		evidence.executableSha256 !== recipe.executable.sha256
+	)
+		bad("review-runtime-mismatch", "native build evidence does not match the reviewed Claude build");
+}
+
+export function inspectReviewFile(pin: Pin, label: string): Buffer {
+	return pinned(pin, label, { inspect: true });
 }
 
 export function readReviewPin(pin: Pin, label: string, sealed = false): Buffer {
