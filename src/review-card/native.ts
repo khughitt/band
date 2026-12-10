@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, normalize, relative } from "node:path";
 import { canonicalJson } from "../request.ts";
 import {
@@ -7,9 +7,9 @@ import {
 	inspectReviewFile,
 	readClaudeRecipe,
 	readReviewPin,
+	requireTrustedReviewDirectory,
 	verifyClaudeBuildEvidence,
 } from "../runtime/index.ts";
-import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
 
 const reviewedExecutable = "30e2724e2aecb1bf5dc9f3130901afb71c5fa229051c190a6d7ad9aff6378d6d";
 
@@ -57,6 +57,7 @@ export const nativeCanaries = {
 	traversal: "../canary/outside.txt",
 	link: "/review/escaping-link",
 	credential: "/profile/config/credential-canary.txt",
+	unmounted: "/unmounted/hidden.txt",
 };
 
 const isInside = (outer: string, inner: string) => {
@@ -160,4 +161,82 @@ export function checkLocalSettings(root: string, pin: Pin): void {
 		readReviewPin(pin, "native local settings", true).toString("utf8") !== canonicalJson({})
 	)
 		throw Error("local settings differ from the empty reviewed native policy");
+}
+
+const localStateKeys = new Set([
+	"oauthAccount",
+	"userID",
+	"numStartups",
+	"firstStartTime",
+	"installMethod",
+	"hasCompletedOnboarding",
+	"lastOnboardingVersion",
+	"lastReleaseNotesSeen",
+]);
+const privateConfigNames = new Set([
+	".claude.json",
+	".credentials.json",
+	"settings.json",
+	"backups",
+	"projects",
+	"debug",
+	"statsig",
+	"session-env",
+	"history.jsonl",
+	"paste-cache",
+	"shell-snapshots",
+	"file-history",
+]);
+
+function localPolicy(path: string): Record<string, unknown> | null {
+	let fd: number | undefined;
+	try {
+		fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+		const stat = fstatSync(fd);
+		if (!stat.isFile() || stat.uid !== process.geteuid?.() || stat.mode & 0o022 || stat.size > 64 * 1024)
+			throw Error("unsafe configuration");
+		const data: unknown = JSON.parse(readFileSync(fd, "utf8"));
+		if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("invalid configuration");
+		return data as Record<string, unknown>;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw Error("native local policy could not be verified");
+	} finally {
+		if (fd !== undefined) closeSync(fd);
+	}
+}
+
+export function checkNativeLocalPolicy(profile: Profile): void {
+	const homeNames = readdirSync(profile.home);
+	const configNames = readdirSync(profile.configDir);
+	if (
+		homeNames.some((name) => name !== ".claude.json") ||
+		configNames.some((name) => !privateConfigNames.has(name)) ||
+		readdirSync(profile.xdgConfigHome).length > 0 ||
+		(configNames.includes("backups") && !configNames.includes(".claude.json") && !homeNames.includes(".claude.json"))
+	)
+		throw Error("native local policy includes an unreviewed configuration source");
+	for (const name of configNames) {
+		const entry = lstatSync(join(profile.configDir, name));
+		if (entry.isSymbolicLink() || (entry.isFile() && entry.nlink !== 1))
+			throw Error("native local policy includes a redirected configuration source");
+	}
+	const settings = localPolicy(join(profile.configDir, "settings.json"));
+	if (settings && Object.keys(settings).length !== 0) throw Error("native local policy includes nonempty settings");
+	for (const directory of [profile.home, profile.configDir]) {
+		const state = localPolicy(join(directory, ".claude.json"));
+		if (!state) continue;
+		for (const [key, value] of Object.entries(state)) {
+			if (localStateKeys.has(key) || (key === "autoUpdates" && value === false)) continue;
+			if (
+				["mcpServers", "projects"].includes(key) &&
+				value &&
+				typeof value === "object" &&
+				!Array.isArray(value) &&
+				Object.keys(value).length === 0
+			)
+				continue;
+			throw Error("native local policy includes an unreviewed setting");
+		}
+	}
 }

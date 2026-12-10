@@ -69,3 +69,4 @@ export {
 	reviewFundingStamp,
 	reviewRouteStamp,
 } from "./qualification.ts";
+export { requireTrustedReviewDirectory } from "./review-storage.ts";

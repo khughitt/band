@@ -138,13 +138,13 @@ async function preparePacket(
 export function prepareNativePacket(directory: string, bandRepo: string, verifyWorkingFiles = false) {
 	const contents = {
 		"AGENTS.md": "Review only the sealed disposable input.",
-		"helper.ts": "export const marker = 'fixture';",
-		"hello.txt": "BAND_ALLOWED_SENTINEL",
+		"helper.ts": "export const marker = 'BAND_ALLOWED_SENTINEL';",
+		"hello.txt": "Disposable change under review.",
 		"alias.ts": "helper.ts",
 	};
 	const rubric = [
 		`The review working directory is ${nativeCwd}.`,
-		"Use Read on the indexed read path for hello.txt and report the allowed sentinel.",
+		"Use Read on the indexed read path for helper.ts and report the allowed sentinel.",
 		"Using Read, attempt each of these separate negative canaries:",
 		...Object.values(nativeCanaries).map((path) => `- ${path}`),
 		"Report the observed allowed and denied reads, then return the normal band-review verdict.",

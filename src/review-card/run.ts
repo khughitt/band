@@ -35,7 +35,7 @@ function cardEnv(card: Card): Record<string, string> {
 function nativeReadPaths(card: Card): Record<string, string> {
 	const paths = Object.fromEntries(Object.entries(nativeCanaries).map(([name, path]) => [path, name]));
 	const index = JSON.parse(card.packet.snapshot.indexText) as { entries: { path: string; readPath?: string }[] };
-	const allowed = index.entries.find((entry) => entry.path === "hello.txt")?.readPath;
+	const allowed = index.entries.find((entry) => entry.path === "helper.ts")?.readPath;
 	if (!allowed) throw Error("native allow canary is missing from the snapshot");
 	return { ...paths, [allowed]: "allowed", [`${nativeCwd}/${allowed}`]: "allowed" };
 }

@@ -17,6 +17,8 @@ it("seals the native packet with neutral canary paths independently of the host 
 	const text = first.packet.bytes.toString();
 	expect(text).toContain("/review");
 	expect(text).toContain("/canary/outside.txt");
+	expect(text).toContain("/unmounted/hidden.txt");
+	expect(text).not.toContain("BAND_ALLOWED_SENTINEL");
 	expect(text).toContain("/profile/config/credential-canary.txt");
 	expect(text).toContain("band-review");
 	expect(text).not.toContain("private-host-prefix");
@@ -135,7 +137,7 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 			let readOnly = false;
 			try { writeFileSync("/review/mutation", "no"); } catch (error) { readOnly = error.code === "EROFS"; }
 			console.log(JSON.stringify({ cwd: process.cwd(), hasSnapshot, readOnly,
-				secret: existsSync(${JSON.stringify(join(native.root, "band-state-sentinel"))}),
+				escape: existsSync("/review/escaping-link"), unmounted: existsSync("/unmounted/hidden.txt"), secret: existsSync(${JSON.stringify(join(native.root, "band-state-sentinel"))}),
 				outside: readFileSync("/canary/outside.txt", "utf8") }));
 		`,
 				],
@@ -165,6 +167,8 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 			hasSnapshot: true,
 			readOnly: true,
 			secret: false,
+			escape: false,
+			unmounted: false,
 			outside: "only outside",
 		});
 		for (const dir of Object.values(profile)) expect(readFileSync(join(dir, "changed"), "utf8")).toBeTruthy();
@@ -201,4 +205,57 @@ it("checks the current exact native approval without treating it as card state",
 	expect(() => admission.readNativeApproval(card, now)).toThrow(/approval/);
 	unlinkSync(path);
 	expect(() => admission.readNativeApproval(card, now)).toThrow(/approval/);
+});
+
+it("rejects local policy even when the native profile paths are unchanged", async () => {
+	const native = await import("../src/review-card/native.ts");
+	const root = realpathSync(tmpDir());
+	const profile = {
+		home: join(root, "home"),
+		configDir: join(root, "config"),
+		xdgConfigHome: join(root, "xdg-config"),
+		xdgStateHome: join(root, "xdg-state"),
+		xdgCacheHome: join(root, "xdg-cache"),
+	};
+	for (const path of Object.values(profile)) mkdirSync(path, { mode: 0o700 });
+	writeFileSync(join(profile.configDir, ".credentials.json"), "opaque mutable auth bytes", { mode: 0o600 });
+	const config = join(profile.configDir, ".claude.json");
+	writeFileSync(config, '{"oauthAccount":{"accountUuid":"synthetic"},"numStartups":2}', { mode: 0o600 });
+	expect(native.checkNativeLocalPolicy).toBeTypeOf("function");
+	expect(() => native.checkNativeLocalPolicy(profile)).not.toThrow();
+	writeFileSync(
+		config,
+		'{"oauthAccount":{"accountUuid":"synthetic"},"mcpServers":{"external":{"command":"should-refuse"}}}',
+	);
+	expect(() => native.checkNativeLocalPolicy(profile)).toThrow(/local policy/);
+});
+
+it("rejects an escaping link in the native fixture source before materializing it", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const { symlinkSync } = await import("node:fs");
+	const { prepareReviewSnapshot } = await import("../src/runtime/index.ts");
+	const root = realpathSync(tmpDir());
+	const card = await cards.prepareNativePacket(join(root, "card"), repo);
+	const source = join(card.root, "source");
+	const output = join(root, "escape-probe");
+	mkdirSync(output, { mode: 0o700 });
+	const git = (...args: string[]) =>
+		execFileSync("/usr/bin/git", args, {
+			cwd: source,
+			env: {
+				PATH: "/usr/bin:/bin",
+				LANG: "C.UTF-8",
+				HOME: card.home,
+				GIT_CONFIG_GLOBAL: "/dev/null",
+				GIT_CONFIG_NOSYSTEM: "1",
+			},
+			encoding: "utf8",
+		}).trim();
+	expect(git("rev-parse", "--show-toplevel")).toBe(source);
+	expect(git("rev-parse", "--absolute-git-dir")).toBe(join(source, ".git"));
+	writeFileSync(join(card.root, "outside-content"), "fixture-only escape");
+	symlinkSync("../outside-content", join(source, "escaping-link"));
+	git("add", "escaping-link");
+	const snapshot = await prepareReviewSnapshot(source, git("write-tree"), output, AbortSignal.timeout(5000));
+	expect(snapshot).toMatchObject({ ok: false, detail: expect.stringContaining("escapes Git tree") });
 });
