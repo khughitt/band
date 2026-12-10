@@ -52,11 +52,19 @@ if (scenario === "early-close") {
 			model: scenario === "wrong-model" ? "other" : model,
 			tools: ["Read"],
 		});
-	if (scenario !== "unknown-effort")
+	const other = effort === "high" ? "medium" : "high";
+	if (scenario.startsWith("assistant-"))
+		write({
+			type: "assistant",
+			session_id,
+			effort: scenario === "assistant-wrong-effort" ? other : scenario === "assistant-null-effort" ? null : effort,
+			message: { id: "effort", model, usage: { input_tokens: 11, output_tokens: 1 } },
+		});
+	if (scenario !== "unknown-effort" && !scenario.startsWith("assistant-"))
 		write({
 			type: "api-request",
 			session_id,
-			output_config: { effort: scenario === "wrong-effort" ? (effort === "high" ? "medium" : "high") : effort },
+			output_config: { effort: scenario === "wrong-effort" ? other : effort },
 		});
 	if (scenario === "hold") {
 		const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},60000)"], {

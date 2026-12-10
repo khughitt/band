@@ -236,7 +236,7 @@ export async function prepareReviewSnapshot(
 		const materialize = async (blob: string) => {
 			const cached = data.get(blob);
 			if (cached) return cached;
-			const readPath = `files/${blob}.data`;
+			const readPath = `files/${blob}.txt`;
 			const { sha256 } = await streamBlob(source, blob, await blobSize(blob), signal, join(root, readPath));
 			const entry = { blob, readPath, sha256 };
 			data.set(blob, entry);

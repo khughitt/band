@@ -113,7 +113,7 @@ function loadIndex(root: string | undefined, manifest: string | undefined): Map<
 		if (
 			typeof entry.blob !== "string" ||
 			!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(entry.blob) ||
-			entry.readPath !== `files/${entry.blob}.data` ||
+			entry.readPath !== `files/${entry.blob}.txt` ||
 			typeof entry.sha256 !== "string" ||
 			!/^[a-f0-9]{64}$/.test(entry.sha256)
 		)

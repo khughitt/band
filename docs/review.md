@@ -146,7 +146,9 @@ recorded difference. A document review records `rubricDigest` in its packet.
 ## Saved request handoff
 
 An explicit route saves `review-request.md` beside `review-snapshot.json` and
-the inert `review-data/files/` directory. Identify the source subject by its
+the inert `review-data/files/` directory, which holds each captured blob
+read-only as `files/<blob id>.txt` whatever its content, so native Read tools
+treat it as text. Identify the source subject by its
 attempt ID, captured Git tree and manifest digest. Give the operator the saved
 packet and authorized snapshot bytes with the packet and snapshot digests from
 the attempt. Match both digests before sending any content. The packet
@@ -215,10 +217,13 @@ networking and the dedicated writable profile. The sealed snapshot is
 read-only under `/review`, and Band's approval, journal and attempt state
 stay outside the mounts. The runtime receives a fixed environment and the
 reviewed first-party plan configuration. Before and after preflight, Band
-checks the local policy in the mounted profile. The first card permits empty
-settings and a narrow set of ordinary state in `.claude.json`. Extra policy
-sources and unrecognized settings refuse admission. Native credentials remain
-opaque. [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
+checks the local policy in the mounted profile. The policy permits empty
+settings, a narrow set of ordinary state in `.claude.json`, and the state a
+signed-in 2.1.341 run leaves behind: shaped feature, experiment and passes
+caches and built-in plugin usage counters in `.claude.json`, an empty
+`sessions/` directory, and the built-in AGENTS.md plugin's queued usage row
+under `plugins/store/`. Extra policy sources, installed plugins and
+unrecognized settings refuse admission. Native credentials remain opaque. [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
 
 Admission requires sanitized owner control evidence bound to the recipe.
 The control describes the matching plan account, effective managed policy,
@@ -232,6 +237,14 @@ names in card order), `maxAdditionalUsd` (0), and UTC `validFrom` and
 `validUntil` in the ISO format with milliseconds. A bare decision locator
 supplies no authority. The owner may withdraw the file to stop future
 admission while keeping the account hold through pending requests.
+
+Band observes the requested effort from stdout `api-request` frames or from
+`effort` on stdout `assistant` frames. Card 1 showed 2.1.341 sending no
+`api-request` frame on stdout while its session transcript carried `effort` on
+`assistant` frames; whether stdout carries it too is unobserved. A differing or
+malformed value is a stream incompatibility. When neither carries it, the
+receipt records effort as null and only the bound `--effort` argument and the
+private session transcript corroborate it.
 
 Run the same three named slots with `run <card> <digest> <slot>`. The version
 and auth preflight is supervised before reservation. The launcher verifies

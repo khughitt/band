@@ -55,7 +55,7 @@ describe.skipIf(pi === null)("Pi 1.1.0 snapshot extension on the installed RPC l
 		const files = join(root, "files");
 		mkdirSync(files, { mode: 0o700 });
 		const blob = "a".repeat(40);
-		const readPath = `files/${blob}.data`;
+		const readPath = `files/${blob}.txt`;
 		writeFileSync(join(root, readPath), "fixture bytes", { mode: 0o400 });
 		const manifest = join(home, "review-snapshot.json");
 		writeFileSync(

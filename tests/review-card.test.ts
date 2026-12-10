@@ -28,8 +28,8 @@ function inputs() {
 	const runtime = join(root, "fixture.ts");
 	const files = join(root, "review-data", "files");
 	const blob = "a".repeat(40);
-	const readPath = `files/${blob}.data`;
-	const readable = join(files, `${blob}.data`);
+	const readPath = `files/${blob}.txt`;
+	const readable = join(files, `${blob}.txt`);
 	const subject = subjectFixture();
 	if (subject.kind !== "git") throw Error("Git subject fixture required");
 	const tree = subject.tree;

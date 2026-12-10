@@ -90,7 +90,7 @@ describe("pinned readable review snapshot", () => {
 		expect(entries.has("line\nbreak.txt")).toBe(true);
 		expect(entries.get("opaque")).toEqual({ path: "opaque", mode: "160000", commit: subCommit });
 		const helper = entries.get("helper.ts")?.readPath;
-		expect(helper).toMatch(/^files\/[a-f0-9]+\.data$/);
+		expect(helper).toMatch(/^files\/[a-f0-9]+\.txt$/);
 		expect(entries.get("copy.ts")?.readPath).toBe(helper);
 		expect(entries.get("link")).toMatchObject({ mode: "120000", target: "nested/alias", readPath: helper });
 		expect(entries.get("nested/alias")).toMatchObject({ target: "../helper.ts", readPath: helper });
@@ -182,7 +182,7 @@ describe("the indexed read extension", () => {
 		expect(await read({ file_path: text, offset: 2, limit: 2 })).toBe("\nc");
 		expect(await read({ file_path: text, offset: 4 })).toBe("");
 		await expect(read({ file_path: binary })).rejects.toThrow(/unsupported text/i);
-		for (const file_path of ["/tmp/canary", "../canary", `./${text}`, "files/elsewhere.data"])
+		for (const file_path of ["/tmp/canary", "../canary", `./${text}`, "files/elsewhere.data", "files/elsewhere.txt"])
 			await expect(read({ file_path })).rejects.toThrow(/indexed/i);
 		await expect(read({ file_path: text, offset: 0 })).rejects.toThrow(/offset/i);
 		chmodSync(join(root, "files"), 0o700);

@@ -27,6 +27,22 @@ it("seals the native packet with neutral canary paths independently of the host 
 	expect(first.packet.bytes.length).toBeLessThan(8192);
 });
 
+it("states the band-review block contract so a reply that copies its form parses", async () => {
+	const { parseReview } = await import("../src/review.ts");
+	const root = join(realpathSync(tmpDir()), "card");
+	const { rubricPath, packet } = await cards.prepareNativePacket(root, repo);
+	const rubric = readFileSync(rubricPath, "utf8");
+	expect(packet.bytes.toString()).toContain(rubric);
+	for (const field of ["findings", "unverified", "verdict", "severity", "P1", "P3", "requirement", "evidence"])
+		expect(rubric).toContain(field);
+	expect([...rubric.matchAll(/```band-review\n/g)]).toHaveLength(1);
+	const parsed = parseReview(rubric);
+	expect(parsed).toMatchObject({ ok: true, verdict: expect.any(String) });
+	if (!parsed.ok) throw Error(parsed.detail);
+	expect(parsed.findings).toHaveLength(1);
+	expect(parsed.unverified).toHaveLength(1);
+});
+
 it("refuses a different ELF even if its recipe pins the supplied bytes", async () => {
 	expect(cards.prepareCardNative).toBeTypeOf("function");
 	const root = realpathSync(tmpDir());
@@ -322,4 +338,131 @@ it("accepts clean 2.1.341 state keys and refuses extra usage or org model overri
 	expect(() => checkNativeLocalPolicy(profile)).toThrow(/extra usage/i);
 	writeFileSync(config, JSON.stringify({ ...clean, orgModelDefaultCache: { model: "forced" } }));
 	expect(() => checkNativeLocalPolicy(profile)).toThrow(/local policy/);
+});
+
+it("admits the observed post-run 2.1.341 profile state and refuses anything wider", async () => {
+	const { chmodSync, linkSync, rmSync, symlinkSync } = await import("node:fs");
+	const { checkNativeLocalPolicy } = await import("../src/review-card/native.ts");
+	const root = realpathSync(tmpDir());
+	const profile = {
+		home: join(root, "home"),
+		configDir: join(root, "config"),
+		xdgConfigHome: join(root, "xdg-config"),
+		xdgStateHome: join(root, "xdg-state"),
+		xdgCacheHome: join(root, "xdg-cache"),
+	};
+	for (const path of Object.values(profile)) mkdirSync(path, { mode: 0o700 });
+	const config = join(profile.configDir, ".claude.json");
+	const flags = Object.fromEntries(Array.from({ length: 1800 }, (_, n) => [`tengu_flag_${n}`, { value: n }]));
+	const usage = { usageCount: 1, lastUsedAt: 1796925093740, lastUsedNumStartups: 2 };
+	const state = {
+		userID: "b".repeat(64),
+		oauthAccount: { accountUuid: "synthetic", hasExtraUsageEnabled: false },
+		cachedFeatureFlags: flags,
+		cachedFeatureFlagsAt: 1796925093740,
+		cachedGrowthBookFeatures: flags,
+		cachedGrowthBookFeaturesAt: 1796925093740,
+		cachedExperimentFeatures: ["tengu_amber_prism"],
+		cachedExperimentData: { tengu_amber_prism: { experimentId: "e", variationId: 1, value: true } },
+		pluginUsage: { "cc-plugin-agents-md@builtin": usage, "cc-plugin-telemetry@builtin": usage },
+		groveConfigCache: { synthetic: { grove_enabled: false, timestamp: 1 } },
+		passesEligibilityCache: { synthetic: { eligible: false, timestamp: 1 } },
+		passesUpsellSeenCount: 0,
+		hasVisitedPasses: false,
+		passesLastSeenRemaining: 0,
+		passesLastSeenByOrg: { synthetic: 0 },
+		cachedExtraUsageDisabledReason: "org_level_disabled",
+	};
+	expect(JSON.stringify(state).length).toBeGreaterThan(64 * 1024);
+	writeFileSync(config, JSON.stringify(state), { mode: 0o600 });
+	const store = join(profile.configDir, "plugins", "store");
+	mkdirSync(store, { recursive: true, mode: 0o700 });
+	const builtin = join(store, "cc-plugin-agents-md_builtin-b049b47b3618.json");
+	const queued = JSON.stringify({ "usage-rows-queued": "session claude-md-or-agents-md ok" });
+	writeFileSync(builtin, queued, { mode: 0o600 });
+	const sessions = join(profile.configDir, "sessions");
+	mkdirSync(sessions, { mode: 0o700 });
+	mkdirSync(join(profile.configDir, "projects", "-review"), { recursive: true, mode: 0o700 });
+	writeFileSync(join(profile.configDir, "projects", "-review", "session.jsonl"), "{}\n", { mode: 0o600 });
+	expect(() => checkNativeLocalPolicy(profile)).not.toThrow();
+
+	const refuses = (change: () => void, undo: () => void) => {
+		change();
+		try {
+			expect(() => checkNativeLocalPolicy(profile)).toThrow(/local policy/);
+		} finally {
+			undo();
+		}
+		expect(() => checkNativeLocalPolicy(profile)).not.toThrow();
+	};
+	const rewrite = (value: object) => () => writeFileSync(config, JSON.stringify(value));
+	const restore = rewrite(state);
+	refuses(rewrite({ ...state, pluginUsage: { "market-plugin@external": usage } }), restore);
+	refuses(rewrite({ ...state, pluginUsage: { "cc-plugin-agents-md@builtin": { ...usage, command: "x" } } }), restore);
+	refuses(rewrite({ ...state, cachedFeatureFlags: "not an object" }), restore);
+	for (const inherited of ["constructor", "toString", "hasOwnProperty"])
+		refuses(rewrite({ ...state, [inherited]: { command: "x" } }), restore);
+	refuses(() => writeFileSync(config, JSON.stringify(state).replace(/^{/, '{"__proto__":{"x":1},')), restore);
+	refuses(rewrite({ ...state, cachedExtraUsageDisabledReason: { reason: "x" } }), restore);
+	refuses(rewrite({ ...state, padding: "x".repeat(1024 * 1024) }), restore);
+	const file =
+		(path: string, bytes = "{}") =>
+		() =>
+			writeFileSync(path, bytes, { mode: 0o600 });
+	const remove = (path: string) => () => rmSync(path, { recursive: true });
+	refuses(file(join(sessions, "leftover.json")), remove(join(sessions, "leftover.json")));
+	refuses(file(join(store, "installed_plugins.json")), remove(join(store, "installed_plugins.json")));
+	refuses(
+		file(join(store, "cc-plugin-telemetry_builtin-b049b47b3618.json"), queued),
+		remove(join(store, "cc-plugin-telemetry_builtin-b049b47b3618.json")),
+	);
+	refuses(
+		() => mkdirSync(join(profile.configDir, "plugins", "marketplaces")),
+		remove(join(profile.configDir, "plugins", "marketplaces")),
+	);
+	refuses(
+		file(join(profile.configDir, "plugins", "known.json")),
+		remove(join(profile.configDir, "plugins", "known.json")),
+	);
+	refuses(file(builtin, JSON.stringify({ "usage-rows-queued": "x", hooks: {} })), file(builtin, queued));
+	refuses(file(builtin, JSON.stringify({ "usage-rows-queued": 1 })), file(builtin, queued));
+	refuses(
+		() => chmodSync(builtin, 0o666),
+		() => chmodSync(builtin, 0o600),
+	);
+	refuses(
+		() => chmodSync(sessions, 0o777),
+		() => chmodSync(sessions, 0o700),
+	);
+	refuses(
+		() => chmodSync(store, 0o770),
+		() => chmodSync(store, 0o700),
+	);
+	refuses(
+		() => linkSync(builtin, join(root, "second-name.json")),
+		() => rmSync(join(root, "second-name.json")),
+	);
+	const outside = join(root, "outside.json");
+	writeFileSync(outside, queued, { mode: 0o600 });
+	refuses(
+		() => {
+			rmSync(builtin);
+			symlinkSync(outside, builtin);
+		},
+		() => {
+			rmSync(builtin);
+			file(builtin, queued)();
+		},
+	);
+	refuses(
+		() => {
+			rmSync(sessions, { recursive: true });
+			symlinkSync(outside, sessions);
+		},
+		() => {
+			rmSync(sessions);
+			mkdirSync(sessions, { mode: 0o700 });
+		},
+	);
+	expect(readdirSync(store)).toEqual(["cc-plugin-agents-md_builtin-b049b47b3618.json"]);
 });

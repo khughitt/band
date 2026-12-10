@@ -291,7 +291,7 @@ export function sealReviewPacket(
 		const guide = index.entries.find((entry) => entry.path === "AGENTS.md");
 		let agentsMd: string | null = null;
 		if (guide) {
-			if (!guide.readPath || !/^files\/(?:[a-f0-9]{40}|[a-f0-9]{64})\.data$/.test(guide.readPath))
+			if (!guide.readPath || !/^files\/(?:[a-f0-9]{40}|[a-f0-9]{64})\.txt$/.test(guide.readPath))
 				return fail("the review guide is not a readable file in the captured tree");
 			const bytes = readFileSync(join(snapshot.root, guide.readPath));
 			if (sha(bytes) !== guide.sha256) return fail("the review guide differs from the captured snapshot");

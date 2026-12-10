@@ -136,6 +136,8 @@ describe("Claude Code review runtime", () => {
 		"missing-init",
 		"wrong-model",
 		"wrong-effort",
+		"assistant-wrong-effort",
+		"assistant-null-effort",
 		"early-close",
 		"malformed",
 		"duplicate",
@@ -153,6 +155,20 @@ describe("Claude Code review runtime", () => {
 			expect(result).toMatchObject({ stop: "errored", text: null });
 			if (scenario.endsWith("exhausted") || scenario === "contradictory-exhaustion")
 				expect(result.detail).toMatch(/review-allowance-exhausted/);
+		} finally {
+			attempt.lock.release();
+		}
+	});
+
+	it.each([
+		["assistant-effort", "medium"],
+		["unknown-effort", null],
+	])("observes %s from the stdout stream as %s", async (scenario, effort) => {
+		const { input, attempt } = setup(scenario);
+		try {
+			const started = await startClaudeReview(input, () => {});
+			if (!started.ok) throw new Error(started.detail);
+			expect(await started.value.done).toMatchObject({ stop: "settled", effort, text: "fixture café" });
 		} finally {
 			attempt.lock.release();
 		}

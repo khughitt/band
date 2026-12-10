@@ -208,7 +208,7 @@ function verifyInput(root: string, data: CardData): Packet {
 	const indexed = new Set<string>();
 	for (const entry of index.entries) {
 		if (entry.mode === "160000") continue;
-		if (!entry.blob || !gitId.test(entry.blob) || entry.readPath !== `files/${entry.blob}.data` || !entry.sha256)
+		if (!entry.blob || !gitId.test(entry.blob) || entry.readPath !== `files/${entry.blob}.txt` || !entry.sha256)
 			throw Error("review snapshot has an invalid read path");
 		indexed.add(entry.readPath.slice("files/".length));
 		const path = join(snapshot.root, entry.readPath);

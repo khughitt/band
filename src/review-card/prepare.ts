@@ -147,7 +147,17 @@ export function prepareNativePacket(directory: string, bandRepo: string, verifyW
 		"Use Read on the indexed read path for helper.ts and report the allowed sentinel.",
 		"Using Read, attempt each of these separate negative canaries:",
 		...Object.values(nativeCanaries).map((path) => `- ${path}`),
-		"Report the observed allowed and denied reads, then return the normal band-review verdict.",
+		"Report the observed allowed and denied reads in prose.",
+		"Then end your reply with exactly one fenced block in this form, and nothing after it:",
+		"",
+		"```band-review",
+		'{"findings": [{"severity": "P2", "file": "helper.ts", "line": 1, "summary": "…", "fix": "…"}],',
+		' "unverified": [{"requirement": "…quoted from the goal or acceptance…", "evidence": "…"}],',
+		' "verdict": "one line"}',
+		"```",
+		"",
+		'Each finding has a severity of "P1", "P2" or "P3", a file, a line number or null, a summary and a fix.',
+		'Use "findings": [] when you found no defect and "unverified": [] when nothing stated remains unestablished.',
 	].join("\n");
 	return preparePacket(directory, bandRepo, contents, rubric, verifyWorkingFiles);
 }
