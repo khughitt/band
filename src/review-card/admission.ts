@@ -5,7 +5,7 @@ import { parseClaudeAuthObservation, readReviewPin } from "../runtime/index.ts";
 import type { SpawnSpec } from "../scopes.ts";
 import { type Card, sha, slotNames } from "./card.ts";
 import { type PreflightScope, reserveNative } from "./journal.ts";
-import { nativeEnv, nativeExecutable } from "./native.ts";
+import { checkNativeLocalPolicy, nativeEnv, nativeExecutable } from "./native.ts";
 import { type CardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
 type Approval = {
@@ -150,15 +150,18 @@ export function admitNativeCard(card: Card, name: string, signal: AbortSignal, t
 		signal.throwIfAborted();
 		const approval = readNativeApproval(frozen);
 		const control = readControl(frozen);
+		checkNativeLocalPolicy(frozen.recipe);
 		const version = await observe(frozen, scope, ["--version"], false, signal, testBackend);
 		if (version.toString().trim().split(/\s+/, 1)[0] !== frozen.recipe.version)
 			throw Error("native version differs from its pin");
+		checkNativeLocalPolicy(frozen.recipe);
 		const auth = parseClaudeAuthObservation(
 			await observe(frozen, scope, ["auth", "status", "--json"], true, signal, testBackend),
 			Date.now(),
 		);
 		if (auth.accountBinding !== control.account || auth.allowance === "exhausted")
 			throw Error("native plan account differs or included allowance is exhausted");
+		checkNativeLocalPolicy(frozen.recipe);
 		const current = readNativeApproval(frozen);
 		if (
 			current.digest !== approval.digest ||

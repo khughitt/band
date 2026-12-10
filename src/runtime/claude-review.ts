@@ -380,7 +380,8 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		void halt("errored", "review-auth-mismatch: native plan login expired before prompting");
 	else {
 		try {
-			stdin.end(input.packet.bytes, () => {
+			stdin.end(input.packet.bytes, (error?: Error | null) => {
+				if (error) return invalid("native review packet write failed");
 				submitted = true;
 				cancelNative();
 			});

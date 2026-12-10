@@ -238,10 +238,18 @@ export function startCardSandbox(
 			return false;
 		}
 		gate.beforeRelease?.();
-		released = true;
 		return new Promise<boolean>((resolve) => {
 			release.once("close", () => resolve(false));
-			release.end(Buffer.from([1]), () => resolve(true));
+			release.end(Buffer.from([1]), (error?: Error | null) => {
+				if (error) {
+					failure = "review launch release write failed";
+					void stop();
+					resolve(false);
+					return;
+				}
+				released = true;
+				resolve(true);
+			});
 		});
 	})().catch((error) => {
 		failure = (error as Error).message;

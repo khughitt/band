@@ -376,3 +376,44 @@ it("reconciliation fences the rest of a native card after an unclassified launch
 		}),
 	).rejects.toThrow(/card stopped/);
 });
+
+it.each(["before-preflight", "during-auth"])("refuses visible local policy added %s", async (when) => {
+	const { card, home } = await fixture();
+	const addPolicy = () =>
+		writeFileSync(
+			join(card.recipe.configDir, ".claude.json"),
+			'{"mcpServers":{"outside":{"command":"must-not-run"}}}',
+			{ mode: 0o600 },
+		);
+	const modes: string[] = [];
+	if (when === "before-preflight") addPolicy();
+	await expect(
+		runCardSlot(
+			card,
+			"manual-baseline",
+			now(),
+			canned(home, "fixture-account", (mode) => {
+				modes.push(mode);
+				if (when === "during-auth" && mode === "auth") addPolicy();
+			}),
+		),
+	).rejects.toThrow(/local policy/);
+	expect(modes).toEqual(when === "before-preflight" ? [] : ["--version", "auth"]);
+	expect(reconcile(card).consumed).toEqual([]);
+});
+
+it("does not mark a destroyed stdin as a native packet submission", async () => {
+	const { card, home } = await fixture();
+	const backend = cancellationBackend(home, "clean");
+	const result = await runCardSlot(card, "band-cancellation", now(), (spec, gate) => {
+		const running = backend(spec, gate);
+		if (spec.argv[1] === "-p") running.child.stdin?.destroy();
+		return running;
+	});
+	expect(result).toMatchObject({
+		ok: false,
+		inconclusive: true,
+		consumed: ["band-cancellation"],
+		evidence: { nativeCard: { cancelAfterInit: false, observations: { context: { packet: "unknown" } } } },
+	});
+});
