@@ -39,10 +39,11 @@ export type CardLaunch = LaunchCommon & {
 	verified: Pick<Verified, "selection" | "env"> & {
 		recipe: Extract<Recipe, { harness: "claude-code" }>;
 		qualification: Pick<Verified["qualification"], "maxPacketBytes" | "cleanupTailMs">;
-		loginValidUntil: null;
+		loginValidUntil: number | null;
 	};
 	grant: Pick<Grant, "reviewBudget">;
 	deadlineMono: number;
+	nativeCard?: { cancelOnInit: boolean };
 	claudeCardLimits: { maxTurns: number; maxOutputBytes: number; graceMs: number };
 };
 export type Launch = NativeLaunch | CardLaunch;

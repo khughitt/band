@@ -63,6 +63,7 @@ export {
 export {
 	type ReviewLaunchWindow,
 	inspectReviewFile,
+	parseClaudeAuthObservation,
 	readClaudeRecipe,
 	readReviewPin,
 	reviewFundingStamp,

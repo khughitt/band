@@ -12,11 +12,14 @@ import {
 	startClaudeReview,
 } from "../runtime/index.ts";
 import type { Spawner } from "../scopes.ts";
+import { admitNativeCard } from "./admission.ts";
 import { type Card, sha } from "./card.ts";
 import { type Disposition, type LaunchPermit, type LocalCleanup, type Reservation, reserve } from "./journal.ts";
-import { type CardBackend, type Cleanup, hostCardBackend } from "./sandbox.ts";
+import { nativeEnv, nativeExecutable } from "./native.ts";
+import { type CardBackend, type Cleanup, hostCardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
-function fixtureEnv(card: Card): Record<string, string> {
+function cardEnv(card: Card): Record<string, string> {
+	if (card.native) return nativeEnv;
 	const recipe = card.recipe;
 	return {
 		PATH: "/usr/bin:/bin",
@@ -42,7 +45,7 @@ export function cardSpawner(
 	const remainingMs = () => reservation.reservedMono + card.data.limits.wallMs - performance.now();
 	const spawner: Spawner = (spec) => {
 		const argv = claudeReviewArgv(
-			card.recipe.executable.path,
+			card.native ? nativeExecutable : card.recipe.executable.path,
 			binding.id,
 			card.data.model,
 			binding.effort,
@@ -52,7 +55,7 @@ export function cardSpawner(
 			canonicalJson(spec.argv) !== canonicalJson(argv) ||
 			spec.cwd !== card.packet.snapshot.root ||
 			spec.output !== "pipe" ||
-			canonicalJson(spec.env) !== canonicalJson(fixtureEnv(card))
+			canonicalJson(spec.env) !== canonicalJson(cardEnv(card))
 		)
 			throw Error("review launch differs from its permit");
 		if (remainingMs() <= 0) throw Error("review card wall deadline elapsed");
@@ -62,6 +65,10 @@ export function cardSpawner(
 		return backend(spec, {
 			recordLaunch: reservation.recordLaunch,
 			remainingMs,
+			beforeRelease() {
+				const expiry = reservation.approval?.loginValidUntil;
+				if (expiry != null && Date.now() >= expiry) throw Error("native plan login expired before release");
+			},
 			settled(result, observed) {
 				proof = result;
 				cleanup = observed;
@@ -93,17 +100,22 @@ export async function runCardSlot(
 	testBackend?: CardBackend,
 ): Promise<CardResult> {
 	signal.throwIfAborted();
-	if (card.native) throw Error("native card admission is unavailable");
-	const backend = testBackend ?? hostCardBackend(card);
+	if (card.native && name === "band-cancellation") throw Error("native cancellation is unavailable");
+	const backend =
+		testBackend ??
+		(card.native
+			? (((spec, gate) =>
+					startNativeSandbox(nativeSandbox(card, true, false), spec, gate, card.data.limits)) satisfies CardBackend)
+			: hostCardBackend(card));
 	signal.throwIfAborted();
-	const reservation = reserve(card, name);
+	const reservation = card.native ? await admitNativeCard(card, name, signal, testBackend) : reserve(card, name);
 	try {
 		const { card: frozen, slot } = reservation;
 		const binding = frozen.data.slots[slot];
 		const guard = cardSpawner(reservation, reservation.permit, backend);
 		const attempt = createAttempt(
 			join(binding.output, "attempts"),
-			{ offlineFixture: true, card: frozen.digest, slot },
+			{ offlineFixture: !frozen.native, card: frozen.digest, slot, approval: reservation.approval },
 			frozen.data.subject.attempt,
 		);
 		try {
@@ -119,10 +131,18 @@ export async function runCardSlot(
 			};
 			const input: CardLaunch = {
 				verified: {
-					selection: { entry, binding: { name: "offline-fixture", digest: sha(canonicalJson(entry)) } },
-					recipe: frozen.recipe,
-					loginValidUntil: null,
-					env: fixtureEnv(frozen),
+					selection: {
+						entry,
+						binding: {
+							name: frozen.native ? "supervised-native-card" : "offline-fixture",
+							digest: sha(canonicalJson(entry)),
+						},
+					},
+					recipe: frozen.native
+						? { ...frozen.recipe, executable: { ...frozen.recipe.executable, path: nativeExecutable } }
+						: frozen.recipe,
+					loginValidUntil: reservation.approval?.loginValidUntil ?? null,
+					env: cardEnv(frozen),
 					qualification: { maxPacketBytes: frozen.packet.bytes.length, cleanupTailMs: frozen.data.limits.cleanupMs },
 				},
 				grant: { reviewBudget: { tokens: Number.MAX_SAFE_INTEGER, wallSeconds: frozen.data.limits.wallMs / 1000 } },
@@ -136,6 +156,7 @@ export async function runCardSlot(
 				deadlineMs: reservation.reservedAt + frozen.data.limits.wallMs,
 				deadlineMono: reservation.reservedMono + frozen.data.limits.wallMs,
 				claudeCardLimits: frozen.data.limits,
+				nativeCard: frozen.native ? { cancelOnInit: false } : undefined,
 			};
 			let result: Pick<CardResult, "ok" | "reason" | "evidence">;
 			if (slot === "manual-baseline") {
@@ -174,7 +195,12 @@ export async function runCardSlot(
 			const disposition = guard.settle();
 			const cleanup = { ...guard.cleanup(), verified: disposition.active === null };
 			if (!cleanup.verified) result = { ...result, ok: false, reason: "review card local cleanup is unverified" };
-			attempt.log.append("offline-review-ended", { ...result, cleanup, inconclusive, providerSettlement: "unknown" });
+			attempt.log.append(frozen.native ? "native-review-ended" : "offline-review-ended", {
+				...result,
+				cleanup,
+				inconclusive,
+				providerSettlement: "unknown",
+			});
 			return { ...result, ...disposition, cleanup, inconclusive, slot };
 		} finally {
 			attempt.lock.release();

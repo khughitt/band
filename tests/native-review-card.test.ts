@@ -170,3 +170,35 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 		for (const dir of Object.values(profile)) expect(readFileSync(join(dir, "changed"), "utf8")).toBeTruthy();
 	},
 );
+
+it("checks the current exact native approval without treating it as card state", async () => {
+	const admission = await import("../src/review-card/admission.ts").catch(() => null);
+	expect(admission?.readNativeApproval).toBeTypeOf("function");
+	if (!admission) throw Error("native admission unavailable");
+	const root = realpathSync(tmpDir());
+	const state = join(root, "state");
+	mkdirSync(state, { mode: 0o700 });
+	const card = { root, digest: "a".repeat(64), native: { control: { sha256: "b".repeat(64) } } } as cards.Card;
+	const path = join(state, "approval.json");
+	const { canonicalJson } = await import("../src/request.ts");
+	const { unlinkSync } = await import("node:fs");
+	const approval = {
+		schema: 1,
+		decision: "records:approved-native-run",
+		card: "a".repeat(64),
+		control: "b".repeat(64),
+		slots: ["manual-baseline", "band-completion", "band-cancellation"],
+		maxAdditionalUsd: 0,
+		validFrom: "2026-12-10T10:00:00.000Z",
+		validUntil: "2026-12-10T10:05:00.000Z",
+	};
+	const now = Date.parse("2026-12-10T10:01:00.000Z");
+	expect(() => admission.readNativeApproval(card, now)).toThrow(/approval/);
+	writeFileSync(path, canonicalJson(approval), { mode: 0o600 });
+	expect(admission.readNativeApproval(card, now).decision).toBe(approval.decision);
+	expect(() => admission.readNativeApproval(card, Date.parse(approval.validUntil))).toThrow(/approval/);
+	writeFileSync(path, canonicalJson({ ...approval, card: "c".repeat(64) }));
+	expect(() => admission.readNativeApproval(card, now)).toThrow(/approval/);
+	unlinkSync(path);
+	expect(() => admission.readNativeApproval(card, now)).toThrow(/approval/);
+});

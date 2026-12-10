@@ -18,6 +18,7 @@ export type Cleanup = { term: boolean; escalated: boolean };
 export type LaunchGate = {
 	recordLaunch(identities: LaunchIdentities): void;
 	remainingMs(): number;
+	beforeRelease?(): void;
 	settled(proof: LocalCleanup, cleanup: Cleanup): void;
 };
 export type CardBackend = (spec: SpawnSpec, gate: LaunchGate) => Running;
@@ -218,7 +219,7 @@ export function startCardSandbox(
 		return stopping;
 	};
 	const setup = (async () => {
-		if (child.pid === undefined) return;
+		if (child.pid === undefined) return false;
 		wrapper = { pid: child.pid, startTicks: startTicks(child.pid) };
 		const end = performance.now() + gate.remainingMs();
 		const pid = await infoOf(info);
@@ -234,13 +235,18 @@ export function startCardSandbox(
 		if (stopped || gate.remainingMs() <= 0) {
 			if (!stopped) timedOut = true;
 			void stop();
-			return;
+			return false;
 		}
+		gate.beforeRelease?.();
 		released = true;
-		release.end(Buffer.from([1]));
+		return new Promise<boolean>((resolve) => {
+			release.once("close", () => resolve(false));
+			release.end(Buffer.from([1]), () => resolve(true));
+		});
 	})().catch((error) => {
 		failure = (error as Error).message;
 		void stop();
+		return false;
 	});
 	const wall = setTimeout(
 		() => {
@@ -279,7 +285,7 @@ export function startCardSandbox(
 		else return { ...result, timedOut, stopped, leftover: failure ?? "namespace cleanup unverified" };
 		return { ...result, ...(failure ? { error: failure } : {}), timedOut, stopped };
 	})();
-	return { child, unit: spec.unit, stop, done };
+	return { child, unit: spec.unit, stop, done, ready: setup };
 }
 
 export function hostCardBackend(card: Card): CardBackend {

@@ -338,7 +338,9 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			detail: clean ? null : (st.detail ?? reason ?? "native review did not settle with a valid result"),
 		};
 	})();
-	if (signal.aborted || st.stop !== null) onCancel();
+	if (input.claudeCardLimits && input.nativeCard && !(await scope.ready)) {
+		void halt("errored", "native review child was not released for submission");
+	} else if (signal.aborted || st.stop !== null) onCancel();
 	else if (reviewWallRemaining(input) <= 0) void halt("limit:wall");
 	else if (verified.loginValidUntil !== null && Date.now() >= verified.loginValidUntil)
 		void halt("errored", "review-auth-mismatch: native plan login expired before prompting");

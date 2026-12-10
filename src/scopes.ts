@@ -39,6 +39,7 @@ export interface Running {
 	unit: string;
 	child: ChildProcess;
 	done: Promise<Exit>;
+	ready?: Promise<boolean>;
 	stop(): Promise<void>;
 }
 

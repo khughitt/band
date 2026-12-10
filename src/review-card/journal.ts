@@ -20,9 +20,14 @@ export type ObserveProcess = (identity: ProcessIdentity) => "present" | "absent"
 export type LocalCleanup = { kind: "no-child" } | { kind: "scope-empty"; observe: ObserveProcess };
 export type Disposition = { consumed: Slot[]; active: Slot | null; providerSettlement: "unknown" };
 export type LaunchPermit = { readonly binding: string };
-type Active = { slot: Slot; controller: ProcessIdentity; setup: boolean; launch?: LaunchIdentities };
+type Active = { slot: Slot; controller: ProcessIdentity; setup: boolean; preflight?: true; launch?: LaunchIdentities };
 type Ledger = { consumed: Slot[]; active?: Active; previous: string; count: number };
+type NativeAdmission = { decision: string; digest: string; control: string; loginValidUntil: number | null };
+export type PreflightScope = <T>(
+	run: (recordLaunch: (identities: LaunchIdentities) => void, settled: (proof: LocalCleanup) => void) => Promise<T>,
+) => Promise<T>;
 export type Reservation = {
+	readonly approval?: NativeAdmission;
 	readonly card: Card;
 	readonly slot: Slot;
 	readonly permit: LaunchPermit;
@@ -91,7 +96,10 @@ function replay(log: EventLog, card: Card): Ledger {
 		const slot = event.slot as Slot;
 		requireState(slotNames.includes(slot));
 		const active = ledger.active;
-		if (event.type === "reserve") {
+		if (event.type === "preflight") {
+			requireState(card.native && !active && !ledger.consumed.includes(slot) && isIdentity(event.controller));
+			ledger.active = { slot, controller: event.controller, setup: true, preflight: true };
+		} else if (event.type === "reserve") {
 			requireState(
 				!active &&
 					!ledger.consumed.includes(slot) &&
@@ -173,77 +181,146 @@ function emptyScope(launch: LaunchIdentities, observe: ObserveProcess): boolean 
 	return Object.values(launch).every((identity) => observe(identity) === "absent");
 }
 
-export function reserve(candidate: Card, name: string): Reservation {
+function findSlot(name: string): Slot {
 	const slot = slotNames.find((s) => s === name);
 	if (!slot) throw Error("unknown review card reservation name");
-	const store = locked(candidate);
+	return slot;
+}
+
+function checkAvailable(ledger: Ledger, slot: Slot) {
+	if (ledger.consumed.includes(slot)) throw Error("review card reservation already consumed");
+	if (ledger.active) throw Error("review card has an unreconciled active reservation");
+}
+
+function controllerIdentity(): ProcessIdentity {
+	return { pid: process.pid, startTicks: startTicks(process.pid) };
+}
+
+function reserveLocked(store: ReturnType<typeof locked>, slot: Slot, approval?: NativeAdmission): Reservation {
 	const { card, lock, ledger } = store;
+	const binding = card.data.slots[slot];
+	const controller = controllerIdentity();
+	const reservedAt = Date.now();
+	const reservedMono = performance.now();
+	append(store, slot, "reserve", { controller, session: binding.id, approval });
+	ledger.consumed.push(slot);
+	const active: Active = { slot, controller, setup: false };
+	ledger.active = active;
+	const permit = Object.freeze({
+		binding: sha(
+			canonicalJson({
+				card: card.digest,
+				input: card.packet.digest,
+				slot,
+				binding,
+				recipe: card.data.recipe,
+				limits: card.data.limits,
+				approval,
+			}),
+		),
+	});
+	let held = true;
+	let spent = false;
+	const requireActive = () => requireState(held && ledger.active === active);
+	return {
+		approval,
+		card,
+		slot,
+		permit,
+		reservedAt,
+		reservedMono,
+		usePermit(requested, requestedBinding) {
+			requireActive();
+			if (requested !== permit || requestedBinding !== permit.binding || spent)
+				throw Error("missing, mismatched or consumed review launch permit");
+			spent = true;
+		},
+		recordSetupIntent() {
+			requireActive();
+			requireState(!active.setup);
+			append(store, slot, "setup-intent");
+			active.setup = true;
+		},
+		recordLaunch(identities) {
+			requireActive();
+			requireState(active.setup && !active.launch && isLaunch(identities));
+			append(store, slot, "launch", { identities });
+			active.launch = identities;
+		},
+		settle(proof) {
+			requireActive();
+			if (!(proof.kind === "no-child" ? !active.launch : active.launch && emptyScope(active.launch, proof.observe)))
+				throw Error("review card local cleanup is unverified");
+			append(store, slot, "settle", { proof: proof.kind });
+			ledger.active = undefined;
+			return disposition(ledger);
+		},
+		inspect: () => disposition(ledger),
+		close() {
+			held = false;
+			lock.release();
+		},
+	};
+}
+
+export function reserve(candidate: Card, name: string): Reservation {
+	const slot = findSlot(name);
+	const store = locked(candidate);
 	try {
-		if (ledger.consumed.includes(slot)) throw Error("review card reservation already consumed");
-		if (ledger.active) throw Error("review card has an unreconciled active reservation");
-		const binding = card.data.slots[slot];
-		const controller = { pid: process.pid, startTicks: startTicks(process.pid) };
-		const reservedAt = Date.now();
-		const reservedMono = performance.now();
-		append(store, slot, "reserve", { controller, session: binding.id });
-		ledger.consumed.push(slot);
-		const active: Active = { slot, controller, setup: false };
-		ledger.active = active;
-		const permit = Object.freeze({
-			binding: sha(
-				canonicalJson({
-					card: card.digest,
-					input: card.packet.digest,
-					slot,
-					binding,
-					recipe: card.data.recipe,
-					limits: card.data.limits,
-				}),
-			),
-		});
-		let held = true;
-		let spent = false;
-		const requireActive = () => requireState(held && ledger.active === active);
-		return {
-			card,
-			slot,
-			permit,
-			reservedAt,
-			reservedMono,
-			usePermit(requested, requestedBinding) {
-				requireActive();
-				if (requested !== permit || requestedBinding !== permit.binding || spent)
-					throw Error("missing, mismatched or consumed review launch permit");
-				spent = true;
-			},
-			recordSetupIntent() {
-				requireActive();
-				requireState(!active.setup);
-				append(store, slot, "setup-intent");
-				active.setup = true;
-			},
-			recordLaunch(identities) {
-				requireActive();
-				requireState(active.setup && !active.launch && isLaunch(identities));
-				append(store, slot, "launch", { identities });
-				active.launch = identities;
-			},
-			settle(proof) {
-				requireActive();
-				if (!(proof.kind === "no-child" ? !active.launch : active.launch && emptyScope(active.launch, proof.observe)))
-					throw Error("review card local cleanup is unverified");
-				append(store, slot, "settle", { proof: proof.kind });
-				ledger.active = undefined;
-				return disposition(ledger);
-			},
-			inspect: () => disposition(ledger),
-			close() {
-				held = false;
-				lock.release();
-			},
-		};
+		if (store.card.native) throw Error("native admission requires owner approval and preflight");
+		checkAvailable(store.ledger, slot);
+		return reserveLocked(store, slot);
 	} catch (error) {
-		lock.release();
+		store.lock.release();
+		throw error;
+	}
+}
+
+export async function reserveNative(
+	candidate: Card,
+	name: string,
+	preflight: (card: Card, scope: PreflightScope) => Promise<NativeAdmission>,
+): Promise<Reservation> {
+	const slot = findSlot(name);
+	const store = locked(candidate);
+	const { card, ledger } = store;
+	try {
+		if (!card.native) throw Error("native card required");
+		checkAvailable(ledger, slot);
+		const approval = await preflight(card, async (run) => {
+			checkAvailable(ledger, slot);
+			const active: Active = { slot, controller: controllerIdentity(), setup: true, preflight: true };
+			append(store, slot, "preflight", { controller: active.controller });
+			ledger.active = active;
+			const cleanup: { proof?: LocalCleanup } = {};
+			const result = await run(
+				(identities) => {
+					requireState(ledger.active === active && !active.launch && isLaunch(identities));
+					append(store, slot, "launch", { identities });
+					active.launch = identities;
+				},
+				(proof) => {
+					cleanup.proof = proof;
+				},
+			).then(
+				(value) => ({ ok: true, value }) as const,
+				(error: unknown) => ({ ok: false, error }) as const,
+			);
+			const proof = cleanup.proof;
+			if (
+				!proof ||
+				(proof.kind === "no-child" ? active.launch : !active.launch || !emptyScope(active.launch, proof.observe))
+			)
+				throw Error("native preflight cleanup is unverified");
+			append(store, slot, "settle", { proof: proof.kind });
+			ledger.active = undefined;
+			if (!result.ok) throw result.error;
+			return result.value;
+		});
+		checkAvailable(ledger, slot);
+		return reserveLocked(store, slot, approval);
+	} catch (error) {
+		store.lock.release();
 		throw error;
 	}
 }

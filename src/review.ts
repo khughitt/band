@@ -479,7 +479,7 @@ export async function runRoutedReview(
 		},
 		reviewRoute: {
 			...reviewRouteStamp(verified.selection),
-			funding: input.claudeCardLimits ? "offline-fixture" : verified.selection.entry.funding,
+			funding: input.claudeCardLimits && !input.nativeCard ? "offline-fixture" : verified.selection.entry.funding,
 		},
 		reviewFunding: input.claudeCardLimits ? null : reviewFundingStamp(input.verified),
 		requestedEffort: input.effort,

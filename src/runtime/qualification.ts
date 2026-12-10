@@ -453,9 +453,17 @@ function authObservation(
 	result: Awaited<ReturnType<typeof captureCommand>>,
 	now: number,
 ): Pick<Observation, "accountBinding" | "allowance"> & { loginValidUntil: number | null } {
-	if (result.code !== 0 || result.timedOut || result.rawOut.length > MAX_INPUT) return authMismatch();
+	if (result.code !== 0 || result.timedOut) return authMismatch();
+	return parseClaudeAuthObservation(result.rawOut, now);
+}
+
+export function parseClaudeAuthObservation(
+	raw: Buffer,
+	now: number,
+): Pick<Observation, "accountBinding" | "allowance"> & { loginValidUntil: number | null } {
+	if (raw.length > MAX_INPUT) return authMismatch();
 	try {
-		const status = object(json(result.rawOut, "auth status"), "auth status");
+		const status = object(json(raw, "auth status"), "auth status");
 		const supported = new Set([
 			"loggedIn",
 			"authMethod",
