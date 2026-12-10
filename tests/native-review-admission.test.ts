@@ -47,7 +47,7 @@ async function fixture(managedPolicy = "verified-empty") {
 		harness: "claude-code",
 		executable: { path: "/usr/bin/true", sha256: "a".repeat(64) },
 		payload: [],
-		version: "2.1.329",
+		version: "2.1.341",
 		platform: "linux/x64",
 		...profile,
 	});
@@ -127,7 +127,7 @@ function canned(
 		];
 		const script =
 			mode === "--version"
-				? 'console.log("2.1.329 (Claude Code)")'
+				? 'console.log("2.1.341 (Claude Code)")'
 				: mode === "auth"
 					? `console.log(${JSON.stringify(
 							JSON.stringify({

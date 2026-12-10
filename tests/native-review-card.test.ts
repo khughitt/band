@@ -44,7 +44,7 @@ it("refuses a different ELF even if its recipe pins the supplied bytes", async (
 		JSON.stringify({
 			schema: 1,
 			harness: "claude-code",
-			version: "2.1.329",
+			version: "2.1.341",
 			platform: "linux/x64",
 			payload: [],
 			executable: { path: exe, sha256: sha(readFileSync(exe)) },

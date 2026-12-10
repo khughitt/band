@@ -202,7 +202,7 @@ The native recipe is a private schema-1 JSON file with `claude`,
 `buildEvidence` and `control` file pins (`path` and `sha256`), and
 `platformFiles` pins with an additional `target` path inside the sandbox.
 Use canonical absolute file paths. The Claude recipe uses an empty external
-payload, the reviewed 2.1.329 Linux x64 ELF and five separate private profile
+payload, the reviewed 2.1.341 Linux x64 ELF and five separate private profile
 directories. Platform files supply the pinned loaders, libraries and DNS/TLS
 inputs. Card preparation seals the tiny repository and canary rubric. The
 packet uses the relative snapshot index and neutral sandbox paths. Review the

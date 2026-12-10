@@ -11,7 +11,7 @@ import {
 	verifyClaudeBuildEvidence,
 } from "../runtime/index.ts";
 
-const reviewedExecutable = "30e2724e2aecb1bf5dc9f3130901afb71c5fa229051c190a6d7ad9aff6378d6d";
+const reviewedExecutable = "7ed575937424744e244f16560d71438c1f4e77f3d1487b24d153d2750eb4baaa";
 
 export const nativeLimits = Object.freeze({
 	maxTurns: 8,
@@ -111,7 +111,7 @@ export function sealNativeRecipe(root: string, recipePin: Pin) {
 	const recipe = readClaudeRecipe(input.claude);
 	if (
 		recipe.executable.sha256 !== reviewedExecutable ||
-		recipe.version !== "2.1.329" ||
+		recipe.version !== "2.1.341" ||
 		recipe.platform !== "linux/x64" ||
 		recipe.platform !== `${process.platform}/${process.arch}` ||
 		recipe.payload.length !== 0
