@@ -172,6 +172,20 @@ const localStateKeys = new Set([
 	"userID",
 	"numStartups",
 	"firstStartTime",
+	"firstStartVersion",
+	"machineID",
+	"seenNotifications",
+	"hasResetAutoModeOptInForDefaultOffer",
+	"migrationVersion",
+	"autoDefaultNoticeOnAccount",
+	"claudeCodeFirstTokenDate",
+	"clientDataCacheSlots",
+	"additionalModelOptionsCache",
+	"additionalModelOptionsAnsweredAt",
+	"additionalModelCostsCache",
+	"modelAccessCache",
+	"autoCompactWindowsCache",
+	"hasSeenAutoDefaultNotice",
 	"installMethod",
 	"hasCompletedOnboarding",
 	"lastOnboardingVersion",
@@ -231,6 +245,14 @@ export function checkNativeLocalPolicy(profile: Profile): void {
 		const state = localPolicy(join(directory, ".claude.json"));
 		if (!state) continue;
 		for (const [key, value] of Object.entries(state)) {
+			if (key === "oauthAccount") {
+				if (value && typeof value === "object" && !Array.isArray(value)) {
+					const account = value as Record<string, unknown>;
+					if (account.hasExtraUsageEnabled === true) throw Error("native local profile reports extra usage enabled");
+				}
+				continue;
+			}
+			if (key === "orgModelDefaultCache" && value === null) continue;
 			if (localStateKeys.has(key) || (key === "autoUpdates" && value === false)) continue;
 			if (
 				["mcpServers", "projects"].includes(key) &&

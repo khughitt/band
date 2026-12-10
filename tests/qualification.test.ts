@@ -480,3 +480,41 @@ it("refuses an ELF forwarder where the build evidence does not attest the exact 
 	});
 	expect(invoked).toHaveLength(0);
 });
+
+it("parses observed 2.1.341 org-bound auth status and fails closed on conflicts or expiry", async () => {
+	const { parseClaudeAuthObservation } = await import("../src/runtime/qualification.ts");
+	const { canonicalJson } = await import("../src/request.ts");
+	const now = Date.parse("2026-12-10T16:00:00.000Z");
+	const base = {
+		loggedIn: true,
+		authMethod: "claude.ai",
+		apiProvider: "firstParty",
+		analyticsDisabled: false,
+		projectsDirectory: "/profile/config/projects",
+		configDirectory: "/profile/config",
+		loginExpiresAt: "2027-01-08T03:04:51.397Z",
+		consoleProfileSignInOffered: true,
+		email: "owner@example.invalid",
+		orgId: "00000000-0000-4000-8000-000000000001",
+		orgName: "Personal",
+		subscriptionType: "max",
+		storedClaudeAiLogin: true,
+		planTier: "max_20x",
+		storedLoginOrganizationUuid: "00000000-0000-4000-8000-000000000001",
+	};
+	const parsed = parseClaudeAuthObservation(Buffer.from(JSON.stringify(base)), now);
+	expect(parsed).toEqual({
+		accountBinding: sha(canonicalJson(["firstParty", "org", base.orgId])),
+		allowance: "unknown",
+		loginValidUntil: Date.parse(base.loginExpiresAt),
+	});
+	for (const bad of [
+		{ ...base, storedLoginOrganizationUuid: "00000000-0000-4000-8000-000000000002" },
+		{ ...base, storedClaudeAiLogin: false },
+		{ ...base, loginExpiresAt: "2026-12-10T15:59:59.000Z" },
+		{ ...base, expiresAt: "2027-01-09T00:00:00.000Z" },
+		{ ...base, unexpectedKey: true },
+	]) {
+		expect(() => parseClaudeAuthObservation(Buffer.from(JSON.stringify(bad)), now)).toThrow(/native plan sign-in/);
+	}
+});

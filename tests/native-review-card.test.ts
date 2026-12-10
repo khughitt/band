@@ -280,3 +280,46 @@ it("allows shared library targets containing plus signs while rejecting non-libr
 	expect(isAllowedPlatformTarget("/usr/bin/sh")).toBe(false);
 	expect(isAllowedPlatformTarget("/usr/lib/../bin/sh.so")).toBe(false);
 });
+
+it("accepts clean 2.1.341 state keys and refuses extra usage or org model overrides in .claude.json", async () => {
+	const { checkNativeLocalPolicy } = await import("../src/review-card/native.ts");
+	const root = realpathSync(tmpDir());
+	const profile = {
+		home: join(root, "home"),
+		configDir: join(root, "config"),
+		xdgConfigHome: join(root, "xdg-config"),
+		xdgStateHome: join(root, "xdg-state"),
+		xdgCacheHome: join(root, "xdg-cache"),
+	};
+	for (const path of Object.values(profile)) mkdirSync(path, { mode: 0o700 });
+	const config = join(profile.configDir, ".claude.json");
+	const clean = {
+		firstStartTime: "2026-12-10T15:48:33.762Z",
+		firstStartVersion: "2.1.341",
+		machineID: "a".repeat(64),
+		seenNotifications: {},
+		hasResetAutoModeOptInForDefaultOffer: true,
+		migrationVersion: 15,
+		userID: "b".repeat(64),
+		autoDefaultNoticeOnAccount: true,
+		oauthAccount: { accountUuid: "synthetic", hasExtraUsageEnabled: false },
+		claudeCodeFirstTokenDate: "2026-12-10T15:50:00.000Z",
+		clientDataCacheSlots: {},
+		additionalModelOptionsCache: [],
+		additionalModelOptionsAnsweredAt: 1796919226840,
+		additionalModelCostsCache: {},
+		modelAccessCache: [],
+		orgModelDefaultCache: null,
+		autoCompactWindowsCache: null,
+		hasSeenAutoDefaultNotice: true,
+	};
+	writeFileSync(config, JSON.stringify(clean), { mode: 0o600 });
+	expect(() => checkNativeLocalPolicy(profile)).not.toThrow();
+	writeFileSync(
+		config,
+		JSON.stringify({ ...clean, oauthAccount: { accountUuid: "synthetic", hasExtraUsageEnabled: true } }),
+	);
+	expect(() => checkNativeLocalPolicy(profile)).toThrow(/extra usage/i);
+	writeFileSync(config, JSON.stringify({ ...clean, orgModelDefaultCache: { model: "forced" } }));
+	expect(() => checkNativeLocalPolicy(profile)).toThrow(/local policy/);
+});

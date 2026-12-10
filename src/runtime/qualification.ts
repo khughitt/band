@@ -475,24 +475,52 @@ export function parseClaudeAuthObservation(
 			"orgName",
 			"expiresAt",
 			"allowance",
+			"analyticsDisabled",
+			"projectsDirectory",
+			"configDirectory",
+			"loginExpiresAt",
+			"consoleProfileSignInOffered",
+			"storedClaudeAiLogin",
+			"planTier",
+			"storedLoginOrganizationUuid",
 		]);
 		if (
 			Object.keys(status).some((key) => !supported.has(key)) ||
 			status.loggedIn !== true ||
 			status.authMethod !== "claude.ai" ||
 			status.apiProvider !== "firstParty" ||
-			!(["pro", "max", "team", "enterprise"] as unknown[]).includes(status.subscriptionType)
+			!(["pro", "max", "team", "enterprise"] as unknown[]).includes(status.subscriptionType) ||
+			(status.storedClaudeAiLogin !== undefined && status.storedClaudeAiLogin !== true) ||
+			(status.analyticsDisabled !== undefined && typeof status.analyticsDisabled !== "boolean") ||
+			(status.consoleProfileSignInOffered !== undefined && typeof status.consoleProfileSignInOffered !== "boolean")
 		)
 			return authMismatch();
-		const loginValidUntil =
-			status.expiresAt === undefined ? null : Date.parse(instant(status.expiresAt, "login expiry"));
+		for (const field of ["projectsDirectory", "configDirectory", "planTier"] as const) {
+			if (status[field] !== undefined) id(status[field], field);
+		}
+		const legacyExpiry = status.expiresAt === undefined ? null : Date.parse(instant(status.expiresAt, "login expiry"));
+		const loginExpiry =
+			status.loginExpiresAt === undefined || status.loginExpiresAt === null
+				? null
+				: Date.parse(instant(status.loginExpiresAt, "login expiry"));
+		if (legacyExpiry !== null && loginExpiry !== null && legacyExpiry !== loginExpiry) return authMismatch();
+		const loginValidUntil = legacyExpiry ?? loginExpiry;
 		if (loginValidUntil !== null && loginValidUntil <= now) return authMismatch();
-		const account = id(status.accountId, "account");
+		if (status.storedLoginOrganizationUuid !== undefined) {
+			const storedOrg = id(status.storedLoginOrganizationUuid, "stored org");
+			if (status.orgId === undefined || id(status.orgId, "org") !== storedOrg) return authMismatch();
+		}
+		const accountBinding =
+			status.accountId !== undefined
+				? sha(canonicalJson([status.apiProvider, id(status.accountId, "account")]))
+				: status.orgId !== undefined
+					? sha(canonicalJson([status.apiProvider, "org", id(status.orgId, "org")]))
+					: authMismatch();
 		const allowance =
 			status.allowance === undefined
 				? "unknown"
 				: literal("available", "exhausted", "unknown")(status.allowance, "allowance");
-		return { accountBinding: sha(canonicalJson([status.apiProvider, account])), allowance, loginValidUntil };
+		return { accountBinding, allowance, loginValidUntil };
 	} catch {
 		return authMismatch();
 	}
