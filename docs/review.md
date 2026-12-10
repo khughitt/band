@@ -193,3 +193,56 @@ recognizes a matching fixture acknowledgement within the one-second
 grace period, while preserving `cancelled` and applying the stream cap.
 Cleanup has a three-second deadline and is observed separately. Provider
 settlement remains unknown. This command has no live Claude route.
+
+## Supervised native Claude card
+
+The same script prepares a native card with
+`node scripts/review-card.ts prepare-native <new-directory> <recipe>`.
+The native recipe is a private schema-1 JSON file with `claude`,
+`buildEvidence` and `control` file pins (`path` and `sha256`), and
+`platformFiles` pins with an additional `target` path inside the sandbox.
+Use canonical absolute file paths. The Claude recipe uses an empty external
+payload, the reviewed 2.1.329 Linux x64 ELF and five separate private profile
+directories. Platform files supply the pinned loaders, libraries and DNS/TLS
+inputs. Card preparation seals the tiny repository and canary rubric. The
+packet uses the relative snapshot index and neutral sandbox paths. Review the
+complete sealed packet as the provider disclosure.
+
+`check-native <card> <digest>` runs a bounded version observation under
+Bubblewrap with network denied and a fresh unsigned-in profile.
+Native review uses the same PID and mount supervision with direct host
+networking and the dedicated writable profile. The sealed snapshot is
+read-only under `/review`, and Band's approval, journal and attempt state
+stay outside the mounts. The runtime receives a fixed environment and the
+reviewed first-party plan configuration.
+
+Admission requires sanitized owner control evidence bound to the recipe.
+The control describes the matching plan account, effective managed policy,
+Read-only tools, exclusion of alternate funding, and exclusive custody with
+usage credits disabled through settlement. The native auth observation must
+match that account. A dedicated user-attended run requires a recorded
+approval of the exact frozen card and an owner-enabled private
+`state/approval.json`. Its canonical JSON fields are `schema` (1),
+`decision`, `card` and `control` (SHA-256 digests), `slots` (the three
+names in card order), `maxAdditionalUsd` (0), and UTC `validFrom` and
+`validUntil` in the ISO format with milliseconds. A bare decision locator
+supplies no authority. The owner may withdraw the file to stop future
+admission while keeping the account hold through pending requests.
+
+Run the same three named slots with `run <card> <digest> <slot>`. The version
+and auth preflight is supervised before reservation. The launcher verifies
+the current approval again before reservation and verifies login expiry before
+release and packet submission. A native cancellation requests TERM after
+validated initialization and packet delivery. Local cancellation can pass
+with matching TERM, verified cleanup and a valid drain through EOF without a
+terminal result. Record missing acknowledgement separately. A capped,
+truncated or incomplete drain leaves cancellation inconclusive. A strict
+stream incompatibility or an unclassified launch after controller interruption
+stops further slots on that card.
+
+`reconcile <card> <digest>` remains available after approval withdrawal or
+expiry and does not start a native process. It records observed local
+teardown without restoring any consumed slot. Model-visible canaries and
+configuration need evidence from the exact signed-in run. Scripted output
+tests only the observation path. Provider settlement and debit may remain
+unknown, and supervised cards cannot authorize ordinary dispatch.

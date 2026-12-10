@@ -21,7 +21,7 @@ export type LocalCleanup = { kind: "no-child" } | { kind: "scope-empty"; observe
 export type Disposition = { consumed: Slot[]; active: Slot | null; providerSettlement: "unknown" };
 export type LaunchPermit = { readonly binding: string };
 type Active = { slot: Slot; controller: ProcessIdentity; setup: boolean; preflight?: true; launch?: LaunchIdentities };
-type Ledger = { consumed: Slot[]; active?: Active; previous: string; count: number };
+type Ledger = { consumed: Slot[]; stopped?: true; active?: Active; previous: string; count: number };
 type NativeAdmission = { decision: string; digest: string; control: string; loginValidUntil: number | null };
 export type PreflightScope = <T>(
 	run: (recordLaunch: (identities: LaunchIdentities) => void, settled: (proof: LocalCleanup) => void) => Promise<T>,
@@ -36,6 +36,7 @@ export type Reservation = {
 	usePermit(permit: LaunchPermit, binding: string): void;
 	recordSetupIntent(): void;
 	recordLaunch(identities: LaunchIdentities): void;
+	stopCard(reason: "stream-incompatible" | "unclassified-launch"): void;
 	settle(proof: LocalCleanup): Disposition;
 	inspect(): Disposition;
 	close(): void;
@@ -97,11 +98,14 @@ function replay(log: EventLog, card: Card): Ledger {
 		requireState(slotNames.includes(slot));
 		const active = ledger.active;
 		if (event.type === "preflight") {
-			requireState(card.native && !active && !ledger.consumed.includes(slot) && isIdentity(event.controller));
+			requireState(
+				card.native && !ledger.stopped && !active && !ledger.consumed.includes(slot) && isIdentity(event.controller),
+			);
 			ledger.active = { slot, controller: event.controller, setup: true, preflight: true };
 		} else if (event.type === "reserve") {
 			requireState(
 				!active &&
+					!ledger.stopped &&
 					!ledger.consumed.includes(slot) &&
 					isIdentity(event.controller) &&
 					event.session === card.data.slots[slot].id,
@@ -118,6 +122,15 @@ function replay(log: EventLog, card: Card): Ledger {
 				case "launch":
 					requireState(active.setup && !active.launch && isLaunch(event.identities));
 					active.launch = event.identities;
+					break;
+				case "native-card-stop":
+					requireState(
+						card.native &&
+							!active.preflight &&
+							!ledger.stopped &&
+							(event.reason === "stream-incompatible" || event.reason === "unclassified-launch"),
+					);
+					ledger.stopped = true;
 					break;
 				case "settle":
 					requireState(
@@ -188,6 +201,7 @@ function findSlot(name: string): Slot {
 }
 
 function checkAvailable(ledger: Ledger, slot: Slot) {
+	if (ledger.stopped) throw Error("native card stopped pending owner reassessment");
 	if (ledger.consumed.includes(slot)) throw Error("review card reservation already consumed");
 	if (ledger.active) throw Error("review card has an unreconciled active reservation");
 }
@@ -246,6 +260,12 @@ function reserveLocked(store: ReturnType<typeof locked>, slot: Slot, approval?: 
 			requireState(active.setup && !active.launch && isLaunch(identities));
 			append(store, slot, "launch", { identities });
 			active.launch = identities;
+		},
+		stopCard(reason) {
+			requireActive();
+			requireState(card.native && !ledger.stopped);
+			append(store, slot, "native-card-stop", { reason });
+			ledger.stopped = true;
 		},
 		settle(proof) {
 			requireActive();
@@ -336,6 +356,10 @@ export function reconcile(candidate: Card, observe: ObserveProcess = observeProc
 			(active.setup && (!active.launch || !emptyScope(active.launch, observe)))
 		)
 			throw Error("review card local cleanup is unverified");
+		if (store.card.native && active.launch && !active.preflight && !ledger.stopped) {
+			append(store, active.slot, "native-card-stop", { reason: "unclassified-launch" });
+			ledger.stopped = true;
+		}
 		append(store, active.slot, "settle", { proof: active.setup ? "scope-empty" : "no-child" });
 		ledger.active = undefined;
 		return disposition(ledger);

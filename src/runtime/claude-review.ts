@@ -1,4 +1,5 @@
 import { type Exit, type Running, startInScope } from "../scopes.ts";
+import { observeClaudeCard } from "./claude-card-observations.ts";
 import { withinMs } from "./pi-rpc.ts";
 import { reviewCleanupTail } from "./qualification.ts";
 import {
@@ -77,6 +78,11 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		return { ok: false, check: "review-runtime-mismatch", detail: "review stopped before spawn" };
 
 	const wantedModel = verified.selection.entry.model;
+	const native = input.claudeCardLimits ? input.nativeCard : undefined;
+	const observation = native ? observeClaudeCard(native.readPaths) : undefined;
+	let submitted = false;
+	let cancelAfterInit = false;
+	let incompatible = false;
 	const st: {
 		id: string | null;
 		effort: string | null;
@@ -108,7 +114,10 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		if (!st.finished && st.stop === null) {
 			st.stop = why;
 			st.detail = detail;
-			if (why === "cancelled") cancelStarted = performance.now();
+			if (why === "cancelled") {
+				cancelStarted = performance.now();
+				cancelAfterInit = Boolean(native && st.id && submitted && !st.result);
+			}
 		}
 		if (!st.finished && running)
 			stopping ??= running.stop().catch(() => {
@@ -161,15 +170,22 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 	}
 
 	const invalid = (detail: string) => {
+		incompatible = true;
 		void halt("errored", detail);
 	};
+	const cancelNative = () => {
+		if (native?.cancelOnInit && st.id && submitted && !st.result && st.stop === null && !st.finished)
+			void halt("cancelled");
+	};
 	const event = (line: string) => {
+		const awaitingNativeDrain = native && st.stop === "cancelled";
 		const awaitingCancel =
+			!native &&
 			claudeCardLimits &&
 			st.stop === "cancelled" &&
 			cancelStarted !== null &&
 			performance.now() - cancelStarted <= claudeCardLimits.graceMs;
-		if (st.stop !== null && !awaitingCancel) return;
+		if (st.stop !== null && !awaitingCancel && !awaitingNativeDrain) return;
 		let record: Fields | null;
 		try {
 			record = object(JSON.parse(line));
@@ -183,6 +199,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		if (!record || typeof record.type !== "string" || record.session_id !== requestedId)
 			return invalid("missing or foreign native review session id");
 		if (st.result) return invalid("unexpected event after terminal native result");
+		if (observation && !observation.record(record)) return invalid("unexpected native review tool or call identity");
 		if (record.type === "system" && record.subtype === "init") {
 			if (
 				st.id !== null ||
@@ -195,6 +212,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			st.id = requestedId;
 			try {
 				progress(st.id, { model: wantedModel, effort: st.effort });
+				queueMicrotask(cancelNative);
 			} catch {
 				return invalid("review progress write failed");
 			}
@@ -323,6 +341,22 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			effort: st.effort,
 			acknowledged: acknowledged ? true : null,
 			...(claudeCardLimits ? { acceptedOutputBytes } : {}),
+			...(observation
+				? {
+						nativeCard: {
+							cancelAfterInit,
+							terminalSeen: result !== null,
+							drainComplete:
+								drainedToEnd === true &&
+								stdout.readableEnded &&
+								Boolean(stderr?.readableEnded) &&
+								!outputCapped &&
+								!incompatible,
+							incompatible: incompatible || (submitted && st.stop === null && !valid),
+							observations: observation.receipt(submitted),
+						},
+					}
+				: {}),
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
 			usage: {
 				...reviewMeasures(null, rawListUsd, "Claude Code stream", clean),
@@ -346,7 +380,10 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		void halt("errored", "review-auth-mismatch: native plan login expired before prompting");
 	else {
 		try {
-			stdin.end(input.packet.bytes, () => {});
+			stdin.end(input.packet.bytes, () => {
+				submitted = true;
+				cancelNative();
+			});
 		} catch {
 			invalid("native review input closed");
 		}

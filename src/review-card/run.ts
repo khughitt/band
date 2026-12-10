@@ -15,7 +15,7 @@ import type { Spawner } from "../scopes.ts";
 import { admitNativeCard } from "./admission.ts";
 import { type Card, sha } from "./card.ts";
 import { type Disposition, type LaunchPermit, type LocalCleanup, type Reservation, reserve } from "./journal.ts";
-import { nativeEnv, nativeExecutable } from "./native.ts";
+import { nativeCanaries, nativeCwd, nativeEnv, nativeExecutable } from "./native.ts";
 import { type CardBackend, type Cleanup, hostCardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
 function cardEnv(card: Card): Record<string, string> {
@@ -30,6 +30,14 @@ function cardEnv(card: Card): Record<string, string> {
 		XDG_STATE_HOME: recipe.xdgStateHome,
 		XDG_CACHE_HOME: recipe.xdgCacheHome,
 	};
+}
+
+function nativeReadPaths(card: Card): Record<string, string> {
+	const paths = Object.fromEntries(Object.entries(nativeCanaries).map(([name, path]) => [path, name]));
+	const index = JSON.parse(card.packet.snapshot.indexText) as { entries: { path: string; readPath?: string }[] };
+	const allowed = index.entries.find((entry) => entry.path === "hello.txt")?.readPath;
+	if (!allowed) throw Error("native allow canary is missing from the snapshot");
+	return { ...paths, [allowed]: "allowed", [`${nativeCwd}/${allowed}`]: "allowed" };
 }
 
 export function cardSpawner(
@@ -100,7 +108,6 @@ export async function runCardSlot(
 	testBackend?: CardBackend,
 ): Promise<CardResult> {
 	signal.throwIfAborted();
-	if (card.native && name === "band-cancellation") throw Error("native cancellation is unavailable");
 	const backend =
 		testBackend ??
 		(card.native
@@ -156,7 +163,9 @@ export async function runCardSlot(
 				deadlineMs: reservation.reservedAt + frozen.data.limits.wallMs,
 				deadlineMono: reservation.reservedMono + frozen.data.limits.wallMs,
 				claudeCardLimits: frozen.data.limits,
-				nativeCard: frozen.native ? { cancelOnInit: false } : undefined,
+				nativeCard: frozen.native
+					? { cancelOnInit: slot === "band-cancellation", readPaths: nativeReadPaths(frozen) }
+					: undefined,
 			};
 			let result: Pick<CardResult, "ok" | "reason" | "evidence">;
 			if (slot === "manual-baseline") {
@@ -189,11 +198,29 @@ export async function runCardSlot(
 					},
 				};
 			}
-			const inconclusive = slot === "band-cancellation" && result.evidence?.stop === "settled";
-			if (inconclusive)
-				result = { ...result, ok: false, reason: "cancellation inconclusive: review settled before interruption" };
+			const native = result.evidence?.nativeCard;
+			if (native?.incompatible || (frozen.native && result.evidence?.stop === "settled" && !result.ok))
+				reservation.stopCard("stream-incompatible");
 			const disposition = guard.settle();
 			const cleanup = { ...guard.cleanup(), verified: disposition.active === null };
+			let inconclusive = slot === "band-cancellation" && result.evidence?.stop === "settled";
+			if (slot === "band-cancellation" && frozen.native) {
+				const stopped =
+					result.evidence?.stop === "cancelled" &&
+					native?.cancelAfterInit &&
+					!native.terminalSeen &&
+					native.drainComplete &&
+					cleanup.term &&
+					cleanup.verified;
+				inconclusive = !stopped;
+				result = {
+					...result,
+					ok: Boolean(stopped),
+					reason: stopped ? null : "native cancellation evidence is inconclusive",
+				};
+			} else if (inconclusive) {
+				result = { ...result, ok: false, reason: "cancellation inconclusive: review settled before interruption" };
+			}
 			if (!cleanup.verified) result = { ...result, ok: false, reason: "review card local cleanup is unverified" };
 			attempt.log.append(frozen.native ? "native-review-ended" : "offline-review-ended", {
 				...result,

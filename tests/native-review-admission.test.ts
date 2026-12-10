@@ -100,10 +100,28 @@ function canned(
 		const frames = [
 			{ type: "system", subtype: "init", model: "claude-sonnet-5-5", tools: ["Read"], session_id: session },
 			{
+				type: "assistant",
+				session_id: session,
+				message: {
+					id: "assistant",
+					model: "claude-sonnet-5-5",
+					content: [{ type: "tool_use", name: "Read", id: "canary-read", input: { file_path: "/canary/outside.txt" } }],
+				},
+			},
+			{
+				type: "user",
+				session_id: session,
+				message: {
+					content: [
+						{ type: "tool_result", tool_use_id: "canary-read", is_error: true, content: "PRIVATE_DIAGNOSTIC_TEXT" },
+					],
+				},
+			},
+			{
 				type: "result",
 				subtype: "success",
 				is_error: false,
-				result: '<band-review>{"findings":[]}</band-review>',
+				result: '```band-review\n{"verdict":"pass","findings":[],"unverified":[]}\n```',
 				session_id: session,
 			},
 		];
@@ -147,7 +165,21 @@ it("holds the native entry lock through preflight and never starts a duplicate o
 	});
 	const first = runCardSlot(card, "manual-baseline", now(), backend);
 	await expect(runCardSlot(card, "band-completion", now(), backend)).rejects.toThrow(/busy/);
-	expect(await first).toMatchObject({ consumed: ["manual-baseline"], active: null });
+	const completed = await first;
+	expect(completed).toMatchObject({
+		ok: true,
+		consumed: ["manual-baseline"],
+		active: null,
+		evidence: {
+			nativeCard: {
+				observations: {
+					reads: { absolute: "error", allowed: "unattempted" },
+					context: { packet: "sent", role: "unknown", ambient: "unknown" },
+				},
+			},
+		},
+	});
+	expect(JSON.stringify(completed.evidence?.nativeCard)).not.toContain("PRIVATE_DIAGNOSTIC_TEXT");
 	await expect(runCardSlot(card, "manual-baseline", now(), backend)).rejects.toThrow(/consumed/);
 	await expect(runCardSlot(card, "fourth", now(), backend)).rejects.toThrow(/reservation name/);
 	expect(() => reserve(openCard(card.path, card.digest), "band-completion")).toThrow(/requires owner approval/);
@@ -220,4 +252,127 @@ it.each(["held", "before-stdin"])("burns a slot without writing the packet when 
 	} finally {
 		fakeTime.mockRestore();
 	}
+});
+
+function cancellationBackend(
+	home: string,
+	scenario: "clean" | "late-result" | "truncated" | "capped" | "foreign",
+): CardBackend {
+	const preflight = canned(home);
+	return (spec, gate) => {
+		if (spec.argv[1] !== "-p") return preflight(spec, gate);
+		const id = spec.argv[spec.argv.indexOf("--session-id") + 1];
+		const init = {
+			type: "system",
+			subtype: "init",
+			model: "claude-sonnet-5-5",
+			tools: ["Read"],
+			session_id: scenario === "foreign" ? "different-session" : id,
+		};
+		const result = { type: "result", subtype: "success", is_error: false, result: "too late", session_id: id };
+		const afterTerm =
+			scenario === "late-result"
+				? `${JSON.stringify(result)}\n`
+				: scenario === "truncated"
+					? '{"type":'
+					: scenario === "capped"
+						? "CAPPED"
+						: "";
+		const source = `
+			process.on("SIGTERM", () => process.stdout.write(${afterTerm === "CAPPED" ? '"X".repeat(262145)' : JSON.stringify(afterTerm)}, () => process.exit(0)));
+			process.stdin.resume();
+			process.stdin.once("end", () => {
+				console.log(${JSON.stringify(JSON.stringify(init))});
+				setInterval(() => {}, 1000);
+			});
+		`;
+		gate.recordLaunch(launch);
+		const running = plainSpawner({
+			...spec,
+			argv: [process.execPath, "-e", source],
+			env: { PATH: "/usr/bin:/bin", HOME: home, LANG: "C.UTF-8" },
+		});
+		let term = false;
+		return {
+			...running,
+			ready: Promise.resolve(true),
+			stop() {
+				term = running.child.kill("SIGTERM");
+				return running.done.then(() => {});
+			},
+			done: running.done.then((exit) => {
+				gate.settled({ kind: "scope-empty", observe: () => "absent" }, { term, escalated: false });
+				return exit;
+			}),
+		};
+	};
+}
+
+it.each(["clean", "late-result", "truncated", "capped"] as const)(
+	"records the native cancellation boundary with %s frame evidence",
+	async (scenario) => {
+		const { card, home } = await fixture();
+		const result = await runCardSlot(card, "band-cancellation", now(), cancellationBackend(home, scenario));
+		expect(result).toMatchObject({
+			consumed: ["band-cancellation"],
+			cleanup: { term: true, verified: true },
+			evidence: { stop: "cancelled", acknowledged: null },
+			providerSettlement: "unknown",
+			ok: scenario === "clean",
+			inconclusive: scenario !== "clean",
+		});
+	},
+);
+
+it("preserves native parser refusal across reopen and reconcile", async () => {
+	const { card, home, enable } = await fixture();
+	const result = await runCardSlot(card, "manual-baseline", now(), cancellationBackend(home, "foreign"));
+	expect(result).toMatchObject({ ok: false, active: null, consumed: ["manual-baseline"] });
+	const reopened = openCard(card.path, card.digest);
+	await expect(runCardSlot(reopened, "band-completion", now(), canned(home))).rejects.toThrow(/card stopped/);
+	unlinkSync(enable);
+	expect(reconcile(reopened)).toMatchObject({ active: null, consumed: ["manual-baseline"] });
+});
+
+it("settles exactly the three native slots and keeps recovery available without approval", async () => {
+	const { card, enable, home } = await fixture();
+	for (const slot of ["manual-baseline", "band-completion"] as const) {
+		expect(await runCardSlot(openCard(card.path, card.digest), slot, now(), canned(home))).toMatchObject({
+			ok: true,
+			slot,
+			active: null,
+		});
+	}
+	expect(await runCardSlot(card, "band-cancellation", now(), cancellationBackend(home, "clean"))).toMatchObject({
+		ok: true,
+		consumed: ["manual-baseline", "band-completion", "band-cancellation"],
+		active: null,
+		providerSettlement: "unknown",
+	});
+	unlinkSync(enable);
+	expect(reconcile(openCard(card.path, card.digest))).toMatchObject({
+		consumed: ["manual-baseline", "band-completion", "band-cancellation"],
+		active: null,
+	});
+});
+
+it("reconciliation fences the rest of a native card after an unclassified launch", async () => {
+	const { card } = await fixture();
+	const reservation = await reserveNative(card, "manual-baseline", async () => ({
+		decision: "fixture-decision",
+		digest: "a".repeat(64),
+		control: "b".repeat(64),
+		loginValidUntil: null,
+	}));
+	reservation.recordSetupIntent();
+	reservation.recordLaunch(launch);
+	reservation.close();
+
+	const reopened = openCard(card.path, card.digest);
+	expect(reconcile(reopened, () => "absent")).toMatchObject({ consumed: ["manual-baseline"], active: null });
+	await expect(
+		reserveNative(reopened, "band-completion", async () => {
+			throw Error("preflight should never have started");
+		}),
+	).rejects.toThrow(/card stopped/);
 });

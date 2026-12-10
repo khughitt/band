@@ -1,6 +1,7 @@
 import type { Attempt } from "../attempts.ts";
 import type { Grant } from "../grant.ts";
 import type { Exit, Spawner } from "../scopes.ts";
+import type { observeClaudeCard } from "./claude-card-observations.ts";
 import type { Checked, Recipe, Verified } from "./qualification.ts";
 import type { Packet } from "./review-snapshot.ts";
 import type { SessionStop } from "./session-run.ts";
@@ -14,6 +15,13 @@ export type Measure = {
 export type Measures = { tokens: Measure; listUsd: Measure; cashUsd: Measure; quotaDebit: Measure };
 export type Evidence = {
 	acceptedOutputBytes?: number;
+	nativeCard?: {
+		cancelAfterInit: boolean;
+		terminalSeen: boolean;
+		drainComplete: boolean;
+		incompatible: boolean;
+		observations: ReturnType<ReturnType<typeof observeClaudeCard>["receipt"]>;
+	};
 	sessionId: string | null;
 	model: string | null;
 	effort: string | null;
@@ -43,7 +51,7 @@ export type CardLaunch = LaunchCommon & {
 	};
 	grant: Pick<Grant, "reviewBudget">;
 	deadlineMono: number;
-	nativeCard?: { cancelOnInit: boolean };
+	nativeCard?: { cancelOnInit: boolean; readPaths: Record<string, string> };
 	claudeCardLimits: { maxTurns: number; maxOutputBytes: number; graceMs: number };
 };
 export type Launch = NativeLaunch | CardLaunch;
