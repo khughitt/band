@@ -81,6 +81,15 @@ export function validateNativeProfile(profile: Profile, cardRoot: string): void 
 
 const platformTargets = ["/etc/resolv.conf", "/etc/nsswitch.conf", "/etc/hosts", "/etc/ssl/certs/ca-certificates.crt"];
 
+export function isAllowedPlatformTarget(target: string): boolean {
+	return (
+		isAbsolute(target) &&
+		normalize(target) === target &&
+		(/^\/(?:usr\/)?lib(?:64)?\/(?:[\w-]+\/)*[\w.+-]+\.so(?:\.[0-9]+)*$/.test(target) ||
+			platformTargets.includes(target))
+	);
+}
+
 function validatePlatformFiles(files: PlatformFile[], root: string, profile: Profile): void {
 	if (!Array.isArray(files) || files.length > 128) throw Error("invalid native platform file list");
 	const targets = new Set<string>();
@@ -88,10 +97,7 @@ function validatePlatformFiles(files: PlatformFile[], root: string, profile: Pro
 		const { path, target } = file;
 		if (
 			!isAbsolute(path) ||
-			!isAbsolute(target) ||
-			normalize(target) !== target ||
-			(!/^\/(?:usr\/)?lib(?:64)?\/(?:[\w-]+\/)*[\w.-]+\.so(?:\.[0-9]+)*$/.test(target) &&
-				!platformTargets.includes(target)) ||
+			!isAllowedPlatformTarget(target) ||
 			targets.has(target) ||
 			realpathSync(path) !== path ||
 			isInside(root, path) ||

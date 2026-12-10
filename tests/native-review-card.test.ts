@@ -271,3 +271,12 @@ it("rejects an escaping link in the native fixture source before materializing i
 	const snapshot = await prepareReviewSnapshot(source, git("write-tree"), output, AbortSignal.timeout(5000));
 	expect(snapshot).toMatchObject({ ok: false, detail: expect.stringContaining("escapes Git tree") });
 });
+
+it("allows shared library targets containing plus signs while rejecting non-library targets", async () => {
+	const { isAllowedPlatformTarget } = await import("../src/review-card/native.ts");
+	expect(isAllowedPlatformTarget("/usr/lib/libstdc++.so.6")).toBe(true);
+	expect(isAllowedPlatformTarget("/lib64/ld-linux-x86-64.so.2")).toBe(true);
+	expect(isAllowedPlatformTarget("/etc/ssl/certs/ca-certificates.crt")).toBe(true);
+	expect(isAllowedPlatformTarget("/usr/bin/sh")).toBe(false);
+	expect(isAllowedPlatformTarget("/usr/lib/../bin/sh.so")).toBe(false);
+});
