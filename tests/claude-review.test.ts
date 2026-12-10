@@ -160,6 +160,22 @@ describe("Claude Code review runtime", () => {
 		}
 	});
 
+	it.each(["assistant-wrong-effort", "assistant-null-effort"])(
+		"counts the tokens of an %s frame before stopping",
+		async (scenario) => {
+			const { input, attempt } = setup(scenario);
+			try {
+				const started = await startClaudeReview(input, () => {});
+				if (!started.ok) throw new Error(started.detail);
+				const result = await started.value.done;
+				expect(result).toMatchObject({ stop: "errored", text: null });
+				expect(result.usage.tokens).toMatchObject({ value: 12, completeness: "lower-bound" });
+			} finally {
+				attempt.lock.release();
+			}
+		},
+	);
+
 	it.each([
 		["assistant-effort", "medium"],
 		["unknown-effort", null],

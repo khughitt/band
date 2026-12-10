@@ -173,18 +173,11 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		incompatible = true;
 		void halt("errored", detail);
 	};
-	// 2.1.341 stdout carries effort on assistant frames; earlier builds sent api-request frames.
-	const observeEffort = (sent: unknown): boolean => {
-		if (sent !== "medium" && sent !== "high") {
-			invalid("native effort observation is malformed");
-			return false;
-		}
-		if (sent !== input.effort) {
-			invalid("observed native effort differs from requested effort");
-			return false;
-		}
+	// Card 1 saw no api-request frame on 2.1.341 stdout; its transcript carried effort on assistant frames.
+	const observeEffort = (sent: unknown) => {
+		if (sent !== "medium" && sent !== "high") return invalid("native effort observation is malformed");
+		if (sent !== input.effort) return invalid("observed native effort differs from requested effort");
 		st.effort = sent;
-		return true;
 	};
 	const cancelNative = () => {
 		if (native?.cancelOnInit && st.id && submitted && !st.result && st.stop === null && !st.finished)
@@ -235,13 +228,13 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			const message = object(record.message);
 			if (!message || message.model !== wantedModel || typeof message.id !== "string")
 				return invalid("assistant model or message identity differs");
-			if (record.effort !== undefined && !observeEffort(record.effort)) return;
 			const seen = tokens(message.usage);
 			if (seen !== null && !st.assistantIds.has(message.id)) {
 				st.assistantIds.add(message.id);
 				st.tokenFloor = (st.tokenFloor ?? 0) + seen;
 				if (st.tokenFloor >= input.grant.reviewBudget.tokens) void halt("limit:tokens");
 			}
+			if (record.effort !== undefined) observeEffort(record.effort);
 		} else if (record.type === "result") {
 			if (
 				!st.id ||
