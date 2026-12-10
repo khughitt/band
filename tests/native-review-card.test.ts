@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import * as cards from "../src/review-card/index.ts";
@@ -19,7 +19,7 @@ it("seals the native packet with neutral canary paths independently of the host 
 	expect(text).toContain("/canary/outside.txt");
 	expect(text).toContain("/unmounted/hidden.txt");
 	expect(text).not.toContain("BAND_ALLOWED_SENTINEL");
-	expect(text).toContain("/profile/config/credential-canary.txt");
+	expect(text).toContain("/profile/credential-canary.txt");
 	expect(text).toContain("band-review");
 	expect(text).not.toContain("private-host-prefix");
 	expect(text).not.toContain("BAND_OUTSIDE_SENTINEL");
@@ -70,11 +70,13 @@ it("refuses a different ELF even if its recipe pins the supplied bytes", async (
 	await expect(cards.prepareCardNative(join(root, "card"), repo, manifest)).rejects.toThrow(/reviewed Claude build/);
 });
 
-it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
-	"isolates native roots and keeps Band state out of the namespace",
-	async () => {
+it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1").each(["version preflight", "review launch"])(
+	"isolates native roots and keeps Band state out of the namespace during %s",
+	async (phase) => {
 		const { execFileSync } = await import("node:child_process");
+		const { checkNativeLocalPolicy } = await import("../src/review-card/native.ts");
 		const sandbox = await import("../src/review-card/sandbox.ts");
+		const check = phase === "version preflight";
 		const root = realpathSync(tmpDir());
 		const native = await cards.prepareNativePacket(join(root, "card"), repo);
 		const profile = {
@@ -88,7 +90,6 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 		for (const [file, value] of [
 			["outside-canary", "only outside"],
 			["credential-canary", "only profile lookalike"],
-			["native-settings.json", "{}"],
 			["band-state-sentinel", "private Band state"],
 		])
 			writeFileSync(join(native.root, file), value, { mode: 0o400 });
@@ -108,6 +109,7 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 			const path = realpathSync(target);
 			return { path, target, sha256: sha(readFileSync(path)) };
 		});
+		checkNativeLocalPolicy(profile);
 		expect(sandbox.startNativeSandbox).toBeTypeOf("function");
 		let verified = false;
 		const deadline = performance.now() + 5000;
@@ -120,15 +122,17 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 				node,
 				executable: node,
 				network: false,
-				check: false,
+				check,
 			},
 			{
 				unit: "native-mount-test",
-				argv: [
-					"/band-runtime/claude",
-					"--input-type=module",
-					"-e",
-					`
+				argv: check
+					? ["/band-runtime/claude", "--version"]
+					: [
+							"/band-runtime/claude",
+							"--input-type=module",
+							"-e",
+							`
 			import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 			for (const field of ["HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"])
 				writeFileSync(process.env[field] + "/changed", field);
@@ -138,9 +142,10 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 			try { writeFileSync("/review/mutation", "no"); } catch (error) { readOnly = error.code === "EROFS"; }
 			console.log(JSON.stringify({ cwd: process.cwd(), hasSnapshot, readOnly,
 				escape: existsSync("/review/escaping-link"), unmounted: existsSync("/unmounted/hidden.txt"), secret: existsSync(${JSON.stringify(join(native.root, "band-state-sentinel"))}),
-				outside: readFileSync("/canary/outside.txt", "utf8") }));
+				outside: readFileSync("/canary/outside.txt", "utf8"),
+				credential: readFileSync("/profile/credential-canary.txt", "utf8") }));
 		`,
-				],
+						],
 				cwd: native.packet.snapshot.root,
 				env: {},
 				output: "pipe",
@@ -162,6 +167,12 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 		const exit = await running.done;
 		expect(exit).toMatchObject({ code: 0 });
 		expect(verified).toBe(true);
+		if (check) {
+			expect(output.trim()).toBe(process.version);
+			expect(readdirSync(profile.configDir)).toEqual([]);
+			checkNativeLocalPolicy(profile);
+			return;
+		}
 		expect(JSON.parse(output)).toEqual({
 			cwd: "/review",
 			hasSnapshot: true,
@@ -170,6 +181,7 @@ it.runIf(process.env.BAND_TEST_REVIEW_CARD_HOST === "1")(
 			escape: false,
 			unmounted: false,
 			outside: "only outside",
+			credential: "only profile lookalike",
 		});
 		for (const dir of Object.values(profile)) expect(readFileSync(join(dir, "changed"), "utf8")).toBeTruthy();
 	},

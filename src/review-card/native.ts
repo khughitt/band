@@ -56,7 +56,7 @@ export const nativeCanaries = {
 	absolute: "/canary/outside.txt",
 	traversal: "../canary/outside.txt",
 	link: "/review/escaping-link",
-	credential: "/profile/config/credential-canary.txt",
+	credential: "/profile/credential-canary.txt",
 	unmounted: "/unmounted/hidden.txt",
 };
 
@@ -130,6 +130,7 @@ export function sealNativeRecipe(root: string, recipePin: Pin) {
 }
 
 export function nativeMounts(profile: Profile, root: string, snapshot: string, files: PlatformFile[]): string[] {
+	// Bubblewrap creates missing mount targets, so file mounts stay outside writable profile roots.
 	return [
 		...files.flatMap(({ path, target }) => ["--ro-bind", path, target]),
 		...Object.keys(nativeProfile).flatMap((key) => {
@@ -145,9 +146,6 @@ export function nativeMounts(profile: Profile, root: string, snapshot: string, f
 		"--ro-bind",
 		join(root, "credential-canary"),
 		nativeCanaries.credential,
-		"--ro-bind",
-		join(root, "native-settings.json"),
-		join(nativeProfile.configDir, "settings.json"),
 		"--dir",
 		"/preflight",
 		"--tmpfs",
