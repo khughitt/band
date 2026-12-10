@@ -180,6 +180,17 @@ it("holds the native entry lock through preflight and never starts a duplicate o
 		},
 	});
 	expect(JSON.stringify(completed.evidence?.nativeCard)).not.toContain("PRIVATE_DIAGNOSTIC_TEXT");
+	expect(completed.evidence?.text).toBeNull();
+	expect(completed).toMatchObject({
+		receipt: {
+			slot: "manual-baseline",
+			card: card.digest,
+			packet: card.packet.digest,
+			recipe: card.data.recipe.sha256,
+			limits: card.data.limits,
+			observations: { reads: { absolute: "error" } },
+		},
+	});
 	await expect(runCardSlot(card, "manual-baseline", now(), backend)).rejects.toThrow(/consumed/);
 	await expect(runCardSlot(card, "fourth", now(), backend)).rejects.toThrow(/reservation name/);
 	expect(() => reserve(openCard(card.path, card.digest), "band-completion")).toThrow(/requires owner approval/);
@@ -256,7 +267,7 @@ it.each(["held", "before-stdin"])("burns a slot without writing the packet when 
 
 function cancellationBackend(
 	home: string,
-	scenario: "clean" | "late-result" | "truncated" | "capped" | "foreign",
+	scenario: "clean" | "late-result" | "truncated" | "capped" | "foreign" | "reused-read",
 ): CardBackend {
 	const preflight = canned(home);
 	return (spec, gate) => {
@@ -269,6 +280,27 @@ function cancellationBackend(
 			tools: ["Read"],
 			session_id: scenario === "foreign" ? "different-session" : id,
 		};
+		const beforeTerm = [
+			init,
+			...(scenario === "reused-read"
+				? [
+						{
+							type: "assistant",
+							session_id: id,
+							message: {
+								id: "assistant",
+								model: "claude-sonnet-5-5",
+								content: [
+									{ type: "tool_use", id: "reused", name: "Read", input: { file_path: "/canary/outside.txt" } },
+									{ type: "tool_use", id: "reused", name: "Read", input: { file_path: "/unrelated" } },
+								],
+							},
+						},
+					]
+				: []),
+		]
+			.map((frame) => JSON.stringify(frame))
+			.join("\n");
 		const result = { type: "result", subtype: "success", is_error: false, result: "too late", session_id: id };
 		const afterTerm =
 			scenario === "late-result"
@@ -282,7 +314,7 @@ function cancellationBackend(
 			process.on("SIGTERM", () => process.stdout.write(${afterTerm === "CAPPED" ? '"X".repeat(262145)' : JSON.stringify(afterTerm)}, () => process.exit(0)));
 			process.stdin.resume();
 			process.stdin.once("end", () => {
-				console.log(${JSON.stringify(JSON.stringify(init))});
+				console.log(${JSON.stringify(beforeTerm)});
 				setInterval(() => {}, 1000);
 			});
 		`;
@@ -366,6 +398,7 @@ it("reconciliation fences the rest of a native card after an unclassified launch
 	}));
 	reservation.recordSetupIntent();
 	reservation.recordLaunch(launch);
+	expect(() => reservation.settle({ kind: "scope-empty", observe: () => "absent" })).toThrow(/outcome/);
 	reservation.close();
 
 	const reopened = openCard(card.path, card.digest);
@@ -416,4 +449,15 @@ it("does not mark a destroyed stdin as a native packet submission", async () => 
 		consumed: ["band-cancellation"],
 		evidence: { nativeCard: { cancelAfterInit: false, observations: { context: { packet: "unknown" } } } },
 	});
+});
+
+it("rejects a Read call ID reused on an untracked path before attributing a response", async () => {
+	const { card, home } = await fixture();
+	const result = await runCardSlot(card, "band-cancellation", now(), cancellationBackend(home, "reused-read"));
+	expect(result).toMatchObject({
+		ok: false,
+		inconclusive: true,
+		evidence: { nativeCard: { incompatible: true, observations: { reads: { absolute: "unknown" } } } },
+	});
+	await expect(runCardSlot(card, "band-completion", now(), canned(home))).rejects.toThrow(/card stopped/);
 });

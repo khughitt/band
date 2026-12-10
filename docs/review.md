@@ -214,7 +214,11 @@ Native review uses the same PID and mount supervision with direct host
 networking and the dedicated writable profile. The sealed snapshot is
 read-only under `/review`, and Band's approval, journal and attempt state
 stay outside the mounts. The runtime receives a fixed environment and the
-reviewed first-party plan configuration.
+reviewed first-party plan configuration. Before and after preflight, Band
+checks the local policy in the mounted profile. The first card permits empty
+settings and a narrow set of ordinary state in `.claude.json`. Extra policy
+sources and unrecognized settings refuse admission. Native credentials remain
+opaque. [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
 
 Admission requires sanitized owner control evidence bound to the recipe.
 The control describes the matching plan account, effective managed policy,
@@ -238,7 +242,11 @@ with matching TERM, verified cleanup and a valid drain through EOF without a
 terminal result. Record missing acknowledgement separately. A capped,
 truncated or incomplete drain leaves cancellation inconclusive. A strict
 stream incompatibility or an unclassified launch after controller interruption
-stops further slots on that card.
+stops further slots on that card. Native settlement records the slot's
+classification before releasing active ownership. The CLI's portable receipt
+binds the sanitized observations to the slot and frozen inputs. Any raw model
+reply stays in the private attempt. A Read error alone cannot establish policy
+denial, and unobserved context stays unknown.
 
 `reconcile <card> <digest>` remains available after approval withdrawal or
 expiry and does not start a native process. It records observed local

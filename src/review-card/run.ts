@@ -14,7 +14,14 @@ import {
 import type { Spawner } from "../scopes.ts";
 import { admitNativeCard } from "./admission.ts";
 import { type Card, sha } from "./card.ts";
-import { type Disposition, type LaunchPermit, type LocalCleanup, type Reservation, reserve } from "./journal.ts";
+import {
+	type Disposition,
+	type LaunchPermit,
+	type LocalCleanup,
+	type NativeOutcome,
+	type Reservation,
+	reserve,
+} from "./journal.ts";
 import { nativeCanaries, nativeCwd, nativeEnv, nativeExecutable } from "./native.ts";
 import { type CardBackend, type Cleanup, hostCardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
@@ -85,9 +92,10 @@ export function cardSpawner(
 	};
 	return {
 		spawner,
-		settle(): Disposition {
-			return proof ? reservation.settle(proof) : reservation.inspect();
+		settle(outcome?: NativeOutcome): Disposition {
+			return proof ? reservation.settle(proof, outcome) : reservation.inspect();
 		},
+		cleanupObserved: () => proof !== undefined,
 		cleanup: () => cleanup,
 	};
 }
@@ -99,7 +107,38 @@ export type CardResult = Disposition & {
 	evidence: Evidence | null;
 	cleanup: Cleanup & { verified: boolean };
 	inconclusive: boolean;
+	receipt?: ReturnType<typeof nativeReceipt>;
 };
+
+function nativeReceipt(
+	card: Card,
+	slot: string,
+	outcome: NativeOutcome,
+	evidence: Evidence | null,
+	cleanup: CardResult["cleanup"],
+) {
+	return {
+		schema: 1,
+		slot,
+		card: card.digest,
+		build: card.data.build,
+		executable: card.recipe.executable.sha256,
+		recipe: card.data.recipe.sha256,
+		sandbox: card.data.native?.recipe.sha256,
+		packet: card.packet.digest,
+		index: card.packet.snapshot.digest,
+		rubric: card.packet.rubricDigest,
+		profile: card.packet.profileDigest,
+		limits: card.data.limits,
+		outcome,
+		cleanup,
+		sessionId: evidence?.sessionId ?? null,
+		model: evidence?.model ?? null,
+		effort: evidence?.effort ?? null,
+		providerSettlement: "unknown" as const,
+		observations: evidence?.nativeCard?.observations ?? null,
+	};
+}
 
 export async function runCardSlot(
 	card: Card,
@@ -199,10 +238,11 @@ export async function runCardSlot(
 				};
 			}
 			const native = result.evidence?.nativeCard;
-			if (native?.incompatible || (frozen.native && result.evidence?.stop === "settled" && !result.ok))
-				reservation.stopCard("stream-incompatible");
-			const disposition = guard.settle();
-			const cleanup = { ...guard.cleanup(), verified: disposition.active === null };
+			const incompatible = Boolean(
+				native?.incompatible || (frozen.native && result.evidence?.stop === "settled" && !result.ok),
+			);
+			if (incompatible) reservation.stopCard("stream-incompatible");
+			const cleanup = { ...guard.cleanup(), verified: guard.cleanupObserved() };
 			let inconclusive = slot === "band-cancellation" && result.evidence?.stop === "settled";
 			if (slot === "band-cancellation" && frozen.native) {
 				const stopped =
@@ -222,12 +262,26 @@ export async function runCardSlot(
 				result = { ...result, ok: false, reason: "cancellation inconclusive: review settled before interruption" };
 			}
 			if (!cleanup.verified) result = { ...result, ok: false, reason: "review card local cleanup is unverified" };
-			attempt.log.append(frozen.native ? "native-review-ended" : "offline-review-ended", {
-				...result,
-				cleanup,
-				inconclusive,
-				providerSettlement: "unknown",
-			});
+			if (frozen.native) {
+				const outcome: NativeOutcome = incompatible
+					? "incompatible"
+					: result.ok
+						? slot === "band-cancellation"
+							? "cancelled"
+							: "completed"
+						: inconclusive
+							? "inconclusive"
+							: "refused";
+				const receipt = nativeReceipt(frozen, slot, outcome, result.evidence, cleanup);
+				if (result.evidence?.text) attempt.log.append("native-private-reply", { text: result.evidence.text });
+				if (incompatible) result.reason = "native review stream or result is incompatible";
+				if (result.evidence) result.evidence = { ...result.evidence, text: null };
+				attempt.log.append("native-review-ended", { ...result, receipt, inconclusive, providerSettlement: "unknown" });
+				const disposition = guard.settle(outcome);
+				return { ...result, ...disposition, cleanup, inconclusive, slot, receipt };
+			}
+			const disposition = guard.settle();
+			attempt.log.append("offline-review-ended", { ...result, cleanup, inconclusive, providerSettlement: "unknown" });
 			return { ...result, ...disposition, cleanup, inconclusive, slot };
 		} finally {
 			attempt.lock.release();

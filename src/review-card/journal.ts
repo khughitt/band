@@ -26,6 +26,9 @@ type NativeAdmission = { decision: string; digest: string; control: string; logi
 export type PreflightScope = <T>(
 	run: (recordLaunch: (identities: LaunchIdentities) => void, settled: (proof: LocalCleanup) => void) => Promise<T>,
 ) => Promise<T>;
+const outcomes = ["completed", "cancelled", "inconclusive", "incompatible", "refused"] as const;
+export type NativeOutcome = (typeof outcomes)[number];
+
 export type Reservation = {
 	readonly approval?: NativeAdmission;
 	readonly card: Card;
@@ -37,7 +40,7 @@ export type Reservation = {
 	recordSetupIntent(): void;
 	recordLaunch(identities: LaunchIdentities): void;
 	stopCard(reason: "stream-incompatible" | "unclassified-launch"): void;
-	settle(proof: LocalCleanup): Disposition;
+	settle(proof: LocalCleanup, outcome?: NativeOutcome): Disposition;
 	inspect(): Disposition;
 	close(): void;
 };
@@ -133,6 +136,13 @@ function replay(log: EventLog, card: Card): Ledger {
 					ledger.stopped = true;
 					break;
 				case "settle":
+					requireState(
+						!card.native ||
+							active.preflight ||
+							!active.launch ||
+							outcomes.includes(event.outcome as NativeOutcome) ||
+							(event.outcome === "unclassified" && ledger.stopped),
+					);
 					requireState(
 						(event.proof === "no-child" && !active.launch) || (event.proof === "scope-empty" && active.launch),
 					);
@@ -267,11 +277,12 @@ function reserveLocked(store: ReturnType<typeof locked>, slot: Slot, approval?: 
 			append(store, slot, "native-card-stop", { reason });
 			ledger.stopped = true;
 		},
-		settle(proof) {
+		settle(proof, outcome) {
 			requireActive();
+			if (card.native && !outcome) throw Error("native review outcome must be recorded before settlement");
 			if (!(proof.kind === "no-child" ? !active.launch : active.launch && emptyScope(active.launch, proof.observe)))
 				throw Error("review card local cleanup is unverified");
-			append(store, slot, "settle", { proof: proof.kind });
+			append(store, slot, "settle", { proof: proof.kind, outcome });
 			ledger.active = undefined;
 			return disposition(ledger);
 		},
@@ -360,7 +371,10 @@ export function reconcile(candidate: Card, observe: ObserveProcess = observeProc
 			append(store, active.slot, "native-card-stop", { reason: "unclassified-launch" });
 			ledger.stopped = true;
 		}
-		append(store, active.slot, "settle", { proof: active.setup ? "scope-empty" : "no-child" });
+		append(store, active.slot, "settle", {
+			proof: active.setup ? "scope-empty" : "no-child",
+			outcome: store.card.native && active.launch && !active.preflight ? "unclassified" : undefined,
+		});
 		ledger.active = undefined;
 		return disposition(ledger);
 	} finally {
