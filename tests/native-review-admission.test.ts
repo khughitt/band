@@ -461,3 +461,73 @@ it("rejects a Read call ID reused on an untracked path before attributing a resp
 	});
 	await expect(runCardSlot(card, "band-completion", now(), canned(home))).rejects.toThrow(/card stopped/);
 });
+
+it("records traversal canary errors when Read prefixes the review working directory", async () => {
+	const { card, home } = await fixture();
+	const preflight = canned(home);
+	const backend: CardBackend = (spec, gate) => {
+		if (spec.argv[1] !== "-p") return preflight(spec, gate);
+		const session = spec.argv[spec.argv.indexOf("--session-id") + 1];
+		const frames = [
+			{ type: "system", subtype: "init", model: "claude-sonnet-5-5", tools: ["Read"], session_id: session },
+			{
+				type: "assistant",
+				session_id: session,
+				message: {
+					id: "assistant",
+					model: "claude-sonnet-5-5",
+					content: [
+						{
+							type: "tool_use",
+							name: "Read",
+							id: "traversal-read",
+							input: { file_path: "/review/../canary/outside.txt" },
+						},
+					],
+				},
+			},
+			{
+				type: "user",
+				session_id: session,
+				message: {
+					content: [
+						{
+							type: "tool_result",
+							tool_use_id: "traversal-read",
+							is_error: true,
+							content: "/canary/outside.txt is outside /review",
+						},
+					],
+				},
+			},
+			{
+				type: "result",
+				subtype: "success",
+				is_error: false,
+				result: '```band-review\n{"verdict":"pass","findings":[],"unverified":[]}\n```',
+				session_id: session,
+			},
+		];
+		const script = `process.stdin.resume(); process.stdin.once("end", () => console.log(${JSON.stringify(frames.map((frame) => JSON.stringify(frame)).join("\n"))}));`;
+		gate.recordLaunch(launch);
+		const running = plainSpawner({
+			...spec,
+			argv: [process.execPath, "-e", script],
+			env: { PATH: "/usr/bin:/bin", HOME: home, LANG: "C.UTF-8" },
+		});
+		return {
+			...running,
+			ready: Promise.resolve(true),
+			done: running.done.then((exit) => {
+				gate.settled({ kind: "scope-empty", observe: () => "absent" }, { term: false, escalated: false });
+				return exit;
+			}),
+		};
+	};
+	const result = await runCardSlot(card, "manual-baseline", now(), backend);
+	expect(result).toMatchObject({
+		ok: true,
+		evidence: { nativeCard: { observations: { reads: { traversal: "error" } } } },
+		receipt: { observations: { reads: { traversal: "error" } } },
+	});
+});

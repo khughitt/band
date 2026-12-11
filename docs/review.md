@@ -219,9 +219,10 @@ stay outside the mounts. The runtime receives a fixed environment and the
 reviewed first-party plan configuration. Before and after preflight, Band
 checks the local policy in the mounted profile. The policy permits empty
 settings, a narrow set of ordinary state in `.claude.json`, and the state a
-signed-in 2.1.341 run leaves behind: shaped feature, experiment and passes
+signed-in 2.1.341 run leaves behind: shaped feature, experiment, grove and passes
 caches and built-in plugin usage counters in `.claude.json`, an empty
-`sessions/` directory, and the built-in AGENTS.md plugin's queued usage row
+`sessions/` directory, shaped model-catalog cache entries under
+`cache/model-catalog/`, and the built-in AGENTS.md plugin's queued usage row
 under `plugins/store/`. Extra policy sources, installed plugins and
 unrecognized settings refuse admission. Native credentials remain opaque. [Claude Code settings and precedence](https://code.claude.com/docs/en/settings)
 

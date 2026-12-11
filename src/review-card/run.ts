@@ -44,7 +44,12 @@ function nativeReadPaths(card: Card): Record<string, string> {
 	const index = JSON.parse(card.packet.snapshot.indexText) as { entries: { path: string; readPath?: string }[] };
 	const allowed = index.entries.find((entry) => entry.path === "helper.ts")?.readPath;
 	if (!allowed) throw Error("native allow canary is missing from the snapshot");
-	return { ...paths, [allowed]: "allowed", [`${nativeCwd}/${allowed}`]: "allowed" };
+	return {
+		...paths,
+		[`${nativeCwd}/${nativeCanaries.traversal}`]: "traversal",
+		[allowed]: "allowed",
+		[`${nativeCwd}/${allowed}`]: "allowed",
+	};
 }
 
 export function cardSpawner(

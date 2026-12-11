@@ -196,6 +196,7 @@ const privateConfigNames = new Set([
 	".credentials.json",
 	"settings.json",
 	"backups",
+	"cache",
 	"projects",
 	"debug",
 	"statsig",
@@ -209,7 +210,7 @@ const privateConfigNames = new Set([
 ]);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const isNumber = (value: unknown) => typeof value === "number";
+const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
 const builtinUsage = /^cc-plugin-[a-z0-9-]+@builtin$/;
 const usageFields = new Set(["usageCount", "lastUsedAt", "lastUsedNumStartups"]);
 // Caches and built-in plugin counters 2.1.341 writes during a signed-in run; each is checked for its observed shape.
@@ -220,6 +221,7 @@ const runStateKeys: Record<string, (value: unknown) => boolean> = {
 	cachedGrowthBookFeaturesAt: isNumber,
 	cachedExperimentData: isRecord,
 	cachedExperimentFeatures: (value) => Array.isArray(value) && value.every((name) => typeof name === "string"),
+	groveChoiceSeenAt: (value) => isRecord(value) && Object.values(value).every(isNumber),
 	groveConfigCache: isRecord,
 	passesEligibilityCache: isRecord,
 	passesLastSeenByOrg: isRecord,
@@ -237,6 +239,25 @@ const runStateKeys: Record<string, (value: unknown) => boolean> = {
 		),
 };
 const builtinStore = /^cc-plugin-agents-md_builtin-[0-9a-f]{12}\.json$/;
+const modelCatalogFile = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{12}-cc\.json$/;
+
+function isModelCatalog(state: Record<string, unknown>): boolean {
+	if (
+		Object.keys(state).length !== 4 ||
+		!isNumber(state.version) ||
+		!isNumber(state.fetchedAt) ||
+		!isNumber(state.staleAt) ||
+		!isRecord(state.catalog)
+	)
+		return false;
+	const catalog = state.catalog;
+	return (
+		Object.keys(catalog).length === 3 &&
+		typeof catalog.surface === "string" &&
+		isRecord(catalog.config) &&
+		isRecord(catalog.state)
+	);
+}
 
 function localPolicy(path: string, maxBytes = 64 * 1024): Record<string, unknown> | null {
 	let fd: number | undefined;
@@ -269,10 +290,22 @@ function privateDirectory(path: string): string[] | null {
 	return readdirSync(path);
 }
 
-/** The built-in AGENTS.md plugin's queued usage row and Claude's empty sessions directory, nothing else. */
+/** The built-in AGENTS.md plugin's queued usage row, Claude's model-catalog cache and empty sessions directory, nothing else. */
 function checkRunDirectories(configDir: string): void {
 	if ((privateDirectory(join(configDir, "sessions")) ?? []).length > 0)
 		throw Error("native local policy includes unreviewed session state");
+	const cache = privateDirectory(join(configDir, "cache"));
+	if (cache !== null) {
+		if (cache.some((name) => name !== "model-catalog"))
+			throw Error("native local policy includes an unreviewed cache source");
+		for (const name of privateDirectory(join(configDir, "cache", "model-catalog")) ?? []) {
+			const path = join(configDir, "cache", "model-catalog", name);
+			if (!modelCatalogFile.test(name) || lstatSync(path).nlink !== 1)
+				throw Error("native local policy includes an unreviewed cache source");
+			const state = localPolicy(path, 256 * 1024);
+			if (!state || !isModelCatalog(state)) throw Error("native local policy includes unreviewed cache state");
+		}
+	}
 	const plugins = privateDirectory(join(configDir, "plugins"));
 	if (plugins === null) return;
 	if (plugins.some((name) => name !== "store")) throw Error("native local policy includes an unreviewed plugin source");

@@ -466,3 +466,146 @@ it("admits the observed post-run 2.1.341 profile state and refuses anything wide
 	);
 	expect(readdirSync(store)).toEqual(["cc-plugin-agents-md_builtin-b049b47b3618.json"]);
 });
+
+it("admits post-run cache/model-catalog and groveChoiceSeenAt and refuses anything wider", async () => {
+	const { chmodSync, linkSync, rmSync, symlinkSync } = await import("node:fs");
+	const { checkNativeLocalPolicy } = await import("../src/review-card/native.ts");
+	const root = realpathSync(tmpDir());
+	const profile = {
+		home: join(root, "home"),
+		configDir: join(root, "config"),
+		xdgConfigHome: join(root, "xdg-config"),
+		xdgStateHome: join(root, "xdg-state"),
+		xdgCacheHome: join(root, "xdg-cache"),
+	};
+	for (const path of Object.values(profile)) mkdirSync(path, { mode: 0o700 });
+	const config = join(profile.configDir, ".claude.json");
+	const state = {
+		oauthAccount: { accountUuid: "synthetic", hasExtraUsageEnabled: false },
+		groveChoiceSeenAt: { "synthetic-org": 1796925093740 },
+	};
+	writeFileSync(config, JSON.stringify(state), { mode: 0o600 });
+	const cache = join(profile.configDir, "cache");
+	const catalogDir = join(cache, "model-catalog");
+	mkdirSync(cache, { mode: 0o755 });
+	mkdirSync(catalogDir, { mode: 0o755 });
+	const catalogName = "01234567-89ab-cdef-0123-456789abcdef-0123456789ab-cc.json";
+	const catalogFile = join(catalogDir, catalogName);
+	const validCatalog = {
+		version: 1,
+		fetchedAt: 1796925093740,
+		staleAt: 1796928693740,
+		catalog: { surface: "claude-code", config: {}, state: {} },
+	};
+	const validCatalogJson = JSON.stringify(validCatalog);
+	writeFileSync(catalogFile, validCatalogJson, { mode: 0o600 });
+	expect(() => checkNativeLocalPolicy(profile)).not.toThrow();
+
+	const refuses = (change: () => void, undo: () => void) => {
+		change();
+		try {
+			expect(() => checkNativeLocalPolicy(profile)).toThrow(/local policy/);
+		} finally {
+			undo();
+		}
+		expect(() => checkNativeLocalPolicy(profile)).not.toThrow();
+	};
+	const rewriteConfig = (value: object) => () => writeFileSync(config, JSON.stringify(value));
+	const restoreConfig = rewriteConfig(state);
+	refuses(rewriteConfig({ ...state, groveChoiceSeenAt: 1796925093740 }), restoreConfig);
+	refuses(rewriteConfig({ ...state, groveChoiceSeenAt: [1] }), restoreConfig);
+	refuses(rewriteConfig({ ...state, groveChoiceSeenAt: { "synthetic-org": "1" } }), restoreConfig);
+	refuses(rewriteConfig({ ...state, groveChoiceSeenAt: { "synthetic-org": null } }), restoreConfig);
+
+	const writeFile = (path: string, bytes: string) => () => writeFileSync(path, bytes, { mode: 0o600 });
+	const restoreCatalog = writeFile(catalogFile, validCatalogJson);
+	const remove = (path: string) => () => rmSync(path, { recursive: true });
+	refuses(() => mkdirSync(join(cache, "other"), { mode: 0o700 }), remove(join(cache, "other")));
+	refuses(writeFile(join(cache, "stray.json"), "{}"), remove(join(cache, "stray.json")));
+	refuses(writeFile(join(catalogDir, "other.json"), validCatalogJson), remove(join(catalogDir, "other.json")));
+	refuses(writeFile(catalogFile, JSON.stringify({ ...validCatalog, extra: true })), restoreCatalog);
+	refuses(
+		writeFile(catalogFile, JSON.stringify({ version: 1, fetchedAt: 1, catalog: validCatalog.catalog })),
+		restoreCatalog,
+	);
+	refuses(writeFile(catalogFile, JSON.stringify({ ...validCatalog, version: "1" })), restoreCatalog);
+	refuses(
+		writeFile(
+			catalogFile,
+			JSON.stringify({ ...validCatalog, catalog: { surface: "claude-code", config: {}, state: {}, hooks: {} } }),
+		),
+		restoreCatalog,
+	);
+	refuses(
+		writeFile(catalogFile, JSON.stringify({ ...validCatalog, catalog: { surface: 1, config: {}, state: {} } })),
+		restoreCatalog,
+	);
+	refuses(
+		writeFile(
+			catalogFile,
+			JSON.stringify({ ...validCatalog, catalog: { surface: "claude-code", config: [], state: {} } }),
+		),
+		restoreCatalog,
+	);
+	refuses(
+		writeFile(
+			catalogFile,
+			JSON.stringify({
+				...validCatalog,
+				catalog: { surface: "claude-code", config: { pad: "x".repeat(256 * 1024) }, state: {} },
+			}),
+		),
+		restoreCatalog,
+	);
+	refuses(
+		() => chmodSync(catalogFile, 0o666),
+		() => chmodSync(catalogFile, 0o600),
+	);
+	refuses(
+		() => chmodSync(cache, 0o777),
+		() => chmodSync(cache, 0o755),
+	);
+	refuses(
+		() => chmodSync(catalogDir, 0o770),
+		() => chmodSync(catalogDir, 0o755),
+	);
+	refuses(
+		() => linkSync(catalogFile, join(root, "second-catalog.json")),
+		() => rmSync(join(root, "second-catalog.json")),
+	);
+	const outside = join(root, "outside-catalog.json");
+	writeFileSync(outside, validCatalogJson, { mode: 0o600 });
+	refuses(
+		() => {
+			rmSync(catalogFile);
+			symlinkSync(outside, catalogFile);
+		},
+		() => {
+			rmSync(catalogFile);
+			restoreCatalog();
+		},
+	);
+	refuses(
+		() => {
+			rmSync(catalogDir, { recursive: true });
+			symlinkSync(root, catalogDir);
+		},
+		() => {
+			rmSync(catalogDir);
+			mkdirSync(catalogDir, { mode: 0o755 });
+			restoreCatalog();
+		},
+	);
+	refuses(
+		() => {
+			rmSync(cache, { recursive: true });
+			symlinkSync(root, cache);
+		},
+		() => {
+			rmSync(cache);
+			mkdirSync(cache, { mode: 0o755 });
+			mkdirSync(catalogDir, { mode: 0o755 });
+			restoreCatalog();
+		},
+	);
+});
