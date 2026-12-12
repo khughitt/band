@@ -3,6 +3,7 @@ import { constants, closeSync, existsSync, fstatSync, openSync, readSync } from 
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { checkNoIntegration, observeIntegration } from "./adapters/tasks/integration.ts";
+import { readRequest } from "./adapters/tasks/request.ts";
 import {
 	actorDisplay,
 	parseResolutionNote,
@@ -10,7 +11,6 @@ import {
 	readSourceDecisions,
 	validatePublication,
 } from "./adapters/tasks/resolution.ts";
-import { readRequest } from "./adapters/tasks/snapshot.ts";
 import { defaultBranch, resolveAttemptBases } from "./adapters/tasks/workspace.ts";
 import { admissionView, beginAdmissionScan } from "./admission/index.ts";
 import { type AttemptStore, isDocumentAttempt, readAttemptSummaries } from "./attempts.ts";

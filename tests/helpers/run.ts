@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { readRequest } from "../../src/adapters/tasks/request.ts";
 import { publishSourceDecision, readSourceDecisions } from "../../src/adapters/tasks/resolution.ts";
-import { readRequest } from "../../src/adapters/tasks/snapshot.ts";
 import { initAdmission } from "../../src/admission/index.ts";
 import { openLocked } from "../../src/attempts.ts";
 import { loadKind, loadPolicy } from "../../src/config.ts";

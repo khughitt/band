@@ -4,8 +4,8 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import type { ModelPolicy } from "../../src/config.ts";
+import type { QualificationRef } from "../../src/config.ts";
 import type { Overrides } from "../../src/grant.ts";
-import type { QualificationRef } from "../../src/local.ts";
 import type { ProviderRef } from "../../src/provider.ts";
 import type { RunDeps } from "../../src/run.ts";
 import { type Def, localDefinition, writeProviderRef } from "./provider.ts";

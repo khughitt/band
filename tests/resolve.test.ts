@@ -5,13 +5,14 @@ import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { captureArtifact } from "../src/adapters/tasks/change.ts";
 import { recoverTask } from "../src/adapters/tasks/recover.ts";
+import { readRequest } from "../src/adapters/tasks/request.ts";
 import {
 	classifySourceNotes,
 	parseResolutionNote,
 	publishSourceDecision,
 	readSourceDecisions,
 } from "../src/adapters/tasks/resolution.ts";
-import { projectSnapshot, readRequest } from "../src/adapters/tasks/snapshot.ts";
+import { projectSnapshot } from "../src/adapters/tasks/snapshot.ts";
 import { createAttempt } from "../src/attempts.ts";
 import { EventLog } from "../src/events.ts";
 import type { Subject } from "../src/frozen-subject.ts";

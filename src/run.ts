@@ -22,8 +22,8 @@ import {
 	workspaceFailedNote,
 	writeToTask,
 } from "./adapters/tasks/notes.ts";
+import { readRequest } from "./adapters/tasks/request.ts";
 import { noteCursor } from "./adapters/tasks/resolution.ts";
-import { readRequest } from "./adapters/tasks/snapshot.ts";
 import {
 	type AttemptBases,
 	createWorkspace,

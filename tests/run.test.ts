@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { readRequest } from "../src/adapters/tasks/snapshot.ts";
+import { readRequest } from "../src/adapters/tasks/request.ts";
 import { plainSpawner } from "../src/scopes.ts";
 import { fixtureLore } from "./helpers/lore.ts";
 import { setReviewCap } from "./helpers/run.ts";

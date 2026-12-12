@@ -1,12 +1,5 @@
 import type { Kind, SourcePolicy } from "../../config.ts";
-import {
-	type LinkedDoc,
-	type RequestRead,
-	buildRequest,
-	canonicalJson,
-	isExternalRef,
-	requestIdentityTitle,
-} from "../../request.ts";
+import { canonicalJson } from "../../request.ts";
 import { projectResolution } from "../../resolution.ts";
 import { readResolution } from "../../resolve.ts";
 import type { OptedIn, ProjectSnapshot, TaskFacts } from "../../sweep.ts";
@@ -19,6 +12,7 @@ import {
 	readyFilter,
 } from "../../tasks-cli.ts";
 import { type Refusal, projectChecks } from "./eligibility.ts";
+import { readRequest } from "./request.ts";
 
 export function attemptIdsInNotes(notes: TaskNote[]): string[] {
 	const ids = new Set<string>();
@@ -44,31 +38,6 @@ export function taskFacts(d: TaskDetail): TaskFacts {
 		dependencies: d.depends_on.map((x) => ({ id: x.id, status: x.status ?? null, resolved: x.resolved })),
 		attemptNotes: attemptIdsInNotes(d.task.notes),
 	};
-}
-
-/** docs/sweep.md#request-identity. An external document is never passed to tasks doc. */
-export async function readRequest(tasks: TasksCli, d: TaskDetail, action: string): Promise<RequestRead> {
-	const linked = async (which: "spec" | "plan"): Promise<LinkedDoc | undefined> => {
-		const ref = d.task[which];
-		if (!ref) return undefined;
-		if (isExternalRef(ref)) return { ref, body: null };
-		try {
-			return { ref, body: await tasks.docNoFetch(d.task.id, which) };
-		} catch (error) {
-			if (error instanceof NoFetchUnsupported) throw error;
-			return { ref, body: null, error: (error as Error).message };
-		}
-	};
-	const spec = await linked("spec");
-	const plan = await linked("plan");
-	return buildRequest({
-		ref: d.task.id,
-		action,
-		title: requestIdentityTitle(d.task),
-		body: d.task.body,
-		spec,
-		plan: plan && { ...plan, step: d.task.step },
-	});
 }
 
 export interface SnapshotInput {

@@ -25,8 +25,15 @@ import {
 	parseObservationIntent,
 	projectResolution,
 } from "./resolution.ts";
-import type { ResolveDeps } from "./resolve.ts";
-import { TasksCli } from "./tasks-cli.ts";
+import { type Run, TasksCli } from "./tasks-cli.ts";
+
+export type ObservationDeps = {
+	attemptsRoot: string;
+	tasksBin: string;
+	callerCwd: string;
+	env: Record<string, string>;
+	run: Run;
+};
 
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const sha = (value: unknown) => createHash("sha256").update(canonicalJson(value)).digest("hex");
@@ -68,7 +75,7 @@ function durableFile(path: string, text: string) {
 /** Concrete operator observation, never a worker execution. Exact replay is the only resume operation. */
 export async function recordObservation(
 	input: ObservationInput,
-	d: ResolveDeps,
+	d: ObservationDeps,
 	read: () => Promise<ResolutionInput>,
 ): Promise<Result<{ attempt: string; subject: CodeSubject }>> {
 	const { workspace, ...intent } = input;

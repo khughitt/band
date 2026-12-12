@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { verifyTaskClaim } from "../adapters/tasks/index.ts";
 import { cancelledNote, documentNextStep, verdictNote, writeToTask } from "../adapters/tasks/notes.ts";
-import { readRequest } from "../adapters/tasks/snapshot.ts";
+import { readRequest } from "../adapters/tasks/request.ts";
 import {
 	type AdmissionStore,
 	admissionValue,

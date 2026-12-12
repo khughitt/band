@@ -1,14 +1,8 @@
 import { createHash } from "node:crypto";
 import { constants, closeSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import type { ModelPolicy } from "./config.ts";
+import type { ModelPolicy, QualificationRef } from "./config.ts";
 import { type ProviderRef, readProviderDefinition } from "./provider.ts";
-
-/** A policy pin on a local model's qualification JSON: its absolute path and the SHA-256 of its bytes. */
-export interface QualificationRef {
-	file: string;
-	sha256: string;
-}
 
 export interface Proof {
 	file: string;

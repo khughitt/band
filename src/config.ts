@@ -5,7 +5,6 @@ import { isAbsolute, join, normalize } from "node:path";
 import { parse } from "smol-toml";
 import { type AdmissionConfig, decodeAdmission } from "./admission/policy.ts";
 import { assertCredentialEnv } from "./environment.ts";
-import type { QualificationRef } from "./local.ts";
 import {
 	PI_LAUNCH_PROVIDERS,
 	PI_RESERVED_PROVIDERS,
@@ -111,6 +110,12 @@ export function criticOf(kind: RevisionDocumentKind): CriticParticipant {
 export type SecretCredential = { env: string; file: string };
 /** Either a held key, or an explicit grant of an unauthenticated local endpoint (no key exists). */
 export type Credential = SecretCredential | { mode: "none" };
+
+/** A policy pin on a local model's qualification JSON: its absolute path and the SHA-256 of its bytes. */
+export interface QualificationRef {
+	file: string;
+	sha256: string;
+}
 
 export interface ModelPolicy {
 	id: string;

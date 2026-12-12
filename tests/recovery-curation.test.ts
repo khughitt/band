@@ -526,7 +526,7 @@ describe("recovering an interrupted document-revision/1 attempt across all five 
 
 	async function claimedRevisionFixture(g: CurationAttempt) {
 		const { loadPolicy } = await import("../src/config.ts");
-		const { readRequest } = await import("../src/adapters/tasks/snapshot.ts");
+		const { readRequest } = await import("../src/adapters/tasks/request.ts");
 		const { claimStateDigest } = await import("../src/adapters/tasks/index.ts");
 		const { noteCursor } = await import("../src/adapters/tasks/resolution.ts");
 		const { evidenceDigest } = await import("../src/admission/index.ts");
