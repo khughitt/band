@@ -16,11 +16,11 @@ import { syncDirectoryEntries } from "../attempts.ts";
 import { EventLog } from "../events.ts";
 import type { CodeSubject } from "../frozen-subject.ts";
 import { canonicalJson } from "../request.ts";
-import { type Packet, readClaudeRecipe, readReviewPin, requireSealedReviewSnapshot } from "../runtime/index.ts";
+import { type Packet, readReviewPin, requireSealedReviewSnapshot } from "../runtime/index.ts";
 import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
+import { type CardHarness, type CardRecipe, cardHarness, harnessOf } from "./harness.ts";
 import { type NativeRecipe, checkLocalSettings, nativeLimits, sealNativeRecipe } from "./native.ts";
 
-const FIXTURE_SHA = "e1fc6c0c22bb8569e6334fc9992d2b5073aa648b34be24f2c7f9a66f4b30abdd";
 const uid = () => process.geteuid?.();
 export const sha = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
 const digestPattern = /^[a-f0-9]{64}$/;
@@ -36,7 +36,6 @@ export const limits = Object.freeze({
 	cleanupMs: 3000,
 	graceMs: 1000,
 });
-export const model = "claude-sonnet-5-5";
 export const scenarios = ["success", "cancel", "wall", "descendant", "lost-ack", "turns", "output"] as const;
 export type Scenario = (typeof scenarios)[number];
 
@@ -50,7 +49,7 @@ type CardData = {
 	state: StateId;
 	build: { commit: string; tree: string };
 	subject: CodeSubject;
-	model: typeof model;
+	model: string;
 	limits: typeof limits | typeof nativeLimits;
 	recipe: Pin;
 	interpreter: Pin;
@@ -66,7 +65,7 @@ export type Card = {
 	path: string;
 	digest: string;
 	data: CardData;
-	recipe: ReturnType<typeof readClaudeRecipe>;
+	recipe: CardRecipe;
 	packet: Packet;
 	native?: NativeRecipe;
 };
@@ -86,11 +85,16 @@ export const bootIdentity = () => ({
 	host: hostname(),
 	bootId: readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(),
 });
-const header = (interpreter: string) => `#!${interpreter}\n// Reviewed fixture sha256 ${FIXTURE_SHA}\n`;
-export function fixtureExecutable(interpreter: string, module: Buffer): Buffer {
-	if (!isAbsolute(interpreter) || /\s/.test(interpreter) || sha(module) !== FIXTURE_SHA)
+const header = (interpreter: string, fixtureSha: string) =>
+	`#!${interpreter}\n// Reviewed fixture sha256 ${fixtureSha}\n`;
+export function fixtureExecutable(
+	interpreter: string,
+	module: Buffer,
+	fixtureSha = cardHarness("claude-code").fixtureSha,
+): Buffer {
+	if (!isAbsolute(interpreter) || /\s/.test(interpreter) || sha(module) !== fixtureSha)
 		throw Error("fixture executable differs from the reviewed fixture module or interpreter path");
-	return Buffer.concat([Buffer.from(header(interpreter)), module]);
+	return Buffer.concat([Buffer.from(header(interpreter, fixtureSha)), module]);
 }
 
 export function stateId(directory: string): StateId {
@@ -150,22 +154,17 @@ function checkPin(pin: Pin, path: string, label: string, sealed = false): Buffer
 	return readReviewPin(pin, label, sealed);
 }
 
-function recipeAt(root: string, pin: Pin, interpreter: Pin) {
+function recipeAt(root: string, pin: Pin, interpreter: Pin, harness: CardHarness): CardRecipe {
 	if (pin.path !== join(root, "recipe.json")) throw Error("fixture recipe is outside its approved path");
 	if (interpreter.path !== realpathSync(process.execPath) || sha(readFileSync(interpreter.path)) !== interpreter.sha256)
 		throw Error("fixture interpreter differs from its pin");
-	const recipe = readClaudeRecipe(pin);
-	const paths = {
-		home: "home",
-		configDir: "config",
-		xdgConfigHome: "xdg-config",
-		xdgStateHome: "xdg-state",
-		xdgCacheHome: "xdg-cache",
-	} as const;
-	for (const field of Object.keys(paths) as (keyof typeof paths)[]) {
-		if (recipe[field] !== join(root, paths[field]))
+	const recipe = harness.readRecipe(pin);
+	const fields: Record<string, unknown> = recipe;
+	for (const [field, directory] of Object.entries(harness.layout)) {
+		const path = fields[field];
+		if (typeof path !== "string" || path !== join(root, directory))
 			throw Error("fixture recipe directory is outside its approved path");
-		privateDir(recipe[field]);
+		privateDir(path);
 	}
 	if (
 		recipe.payload.length ||
@@ -174,9 +173,9 @@ function recipeAt(root: string, pin: Pin, interpreter: Pin) {
 	)
 		throw Error("fixture recipe does not match the offline Claude layout");
 	const bytes = checkPin(recipe.executable, join(root, "fixture.ts"), "fixture executable", true);
-	const prefix = Buffer.from(header(interpreter.path));
+	const prefix = Buffer.from(header(interpreter.path, harness.fixtureSha));
 	if (
-		!fixtureExecutable(interpreter.path, bytes.subarray(prefix.length)).equals(bytes) ||
+		!fixtureExecutable(interpreter.path, bytes.subarray(prefix.length), harness.fixtureSha).equals(bytes) ||
 		(lstatSync(recipe.executable.path).mode & 0o100) === 0
 	)
 		throw Error("fixture executable differs from the independently pinned fixture");
@@ -243,13 +242,14 @@ export function openCard(path: string, digest: string): Card {
 	const bytes = readReviewPin({ path, sha256: digest }, "review card", true);
 	const data = JSON.parse(bytes.toString("utf8")) as CardData;
 	const boot = bootIdentity();
+	if (canonicalJson(data) !== bytes.toString("utf8") || (data.schema !== 1 && data.schema !== 2))
+		throw Error("review card binding or host/boot differs");
+	const harness = harnessOf(data);
 	if (
-		canonicalJson(data) !== bytes.toString("utf8") ||
-		(data.schema !== 1 && data.schema !== 2) ||
 		(data.schema === 2) !== Boolean(data.native) ||
 		data.host !== boot.host ||
 		data.bootId !== boot.bootId ||
-		data.model !== model ||
+		data.model !== harness.model ||
 		canonicalJson(data.limits) !== canonicalJson(data.native ? nativeLimits : limits) ||
 		canonicalJson(data.state) !== canonicalJson(stateId(state)) ||
 		data.subject.kind !== "git" ||
@@ -259,7 +259,7 @@ export function openCard(path: string, digest: string): Card {
 	)
 		throw Error("review card binding or host/boot differs");
 	const native = data.native ? openNativeRecipe(root, data.native, data.interpreter) : undefined;
-	const recipe = native?.recipe ?? recipeAt(root, data.recipe, data.interpreter);
+	const recipe = native?.recipe ?? recipeAt(root, data.recipe, data.interpreter, harness);
 	if (native && canonicalJson(native.input.claude) !== canonicalJson(data.recipe))
 		throw Error("native card recipe differs from its binding");
 	const ids = new Set<string>();
@@ -269,7 +269,7 @@ export function openCard(path: string, digest: string): Card {
 			!binding ||
 			!uuid.test(binding.id) ||
 			ids.has(binding.id) ||
-			!["medium", "high"].includes(binding.effort) ||
+			!harness.efforts.includes(binding.effort) ||
 			(data.native
 				? binding.scenario !== undefined || binding.effort !== "medium"
 				: binding.scenario === undefined || !scenarios.includes(binding.scenario)) ||
@@ -306,8 +306,10 @@ export function initializeCard(root: string, input: PreparedFixture | PreparedNa
 	const recipePin = { path: input.recipePath, sha256: sha(readFileSync(input.recipePath)) };
 	const nodePin = { path: interpreter, sha256: sha(readFileSync(interpreter)) };
 	const native = "native" in input ? input.native : undefined;
+	const schema = native ? 2 : 1;
+	const harness = harnessOf({ schema });
 	const nativeRecipe = native ? openNativeRecipe(root, native, nodePin) : undefined;
-	const recipe = nativeRecipe?.recipe ?? recipeAt(root, recipePin, nodePin);
+	const recipe = nativeRecipe?.recipe ?? recipeAt(root, recipePin, nodePin, harness);
 	if (nativeRecipe && canonicalJson(nativeRecipe.input.claude) !== canonicalJson(recipePin))
 		throw Error("native card recipe differs from its input binding");
 	const slotsRoot = native ? join(root, "slots") : recipe.configDir;
@@ -335,12 +337,12 @@ export function initializeCard(root: string, input: PreparedFixture | PreparedNa
 		slots[slot] = { id, effort: "medium", output, scenario };
 	}
 	const data: CardData = {
-		schema: native ? 2 : 1,
+		schema,
 		...bootIdentity(),
 		state: stateId(state),
 		build: input.build,
 		subject: input.subject,
-		model,
+		model: harness.model,
 		limits: native ? nativeLimits : limits,
 		native,
 		recipe: recipePin,

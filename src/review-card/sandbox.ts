@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type { Duplex, Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Exit, Running, SpawnSpec } from "../scopes.ts";
-import { type Card, limits } from "./card.ts";
+import { type Card, type Slot, limits } from "./card.ts";
+import type { ClaudeRecipe } from "./harness.ts";
 import {
 	type LaunchIdentities,
 	type LocalCleanup,
@@ -16,6 +17,7 @@ import { type NativeRecipe, nativeCwd, nativeEnv, nativeExecutable, nativeMounts
 
 export type Cleanup = { term: boolean; escalated: boolean };
 export type LaunchGate = {
+	slot?: Slot | "preflight";
 	recordLaunch(identities: LaunchIdentities): void;
 	remainingMs(): number;
 	beforeRelease?(): void;
@@ -297,14 +299,6 @@ export function startCardSandbox(
 }
 
 export function hostCardBackend(card: Card): CardBackend {
-	const cardSlot = (spec: SpawnSpec) => {
-		const session = spec.argv[spec.argv.indexOf("--session-id") + 1];
-		const slot = (Object.keys(card.data.slots) as (keyof typeof card.data.slots)[]).find(
-			(name) => card.data.slots[name].id === session,
-		);
-		if (!slot) throw Error("sandbox lacks a bound fixture slot");
-		return slot;
-	};
 	const node = card.data.interpreter.path;
 	const probe = spawnSync(
 		python,
@@ -341,10 +335,11 @@ export function hostCardBackend(card: Card): CardBackend {
 			`host review card Bubblewrap confinement is unavailable: ${capability.stderr?.trim() || capability.error?.message || capability.status}`,
 		);
 	return (spec, gate) => {
-		const { recipe } = card;
+		if (!gate.slot || gate.slot === "preflight") throw Error("sandbox lacks a bound fixture slot");
+		const recipe: ClaudeRecipe = card.recipe;
 		const env = Object.entries(spec.env).flatMap(([key, value]) => ["--setenv", key, value]);
 		const home = [recipe.home, recipe.configDir, recipe.xdgConfigHome, recipe.xdgStateHome, recipe.xdgCacheHome];
-		const output = card.data.slots[cardSlot(spec)].output;
+		const output = card.data.slots[gate.slot].output;
 		const bound = [...home.flatMap((dir) => ["--ro-bind", dir, dir]), "--bind", output, output];
 		const argv = [
 			...base,
@@ -375,7 +370,7 @@ export function hostCardBackend(card: Card): CardBackend {
 type NativeSandbox = {
 	root: string;
 	snapshot: string;
-	profile: Pick<Card["recipe"], "home" | "configDir" | "xdgConfigHome" | "xdgStateHome" | "xdgCacheHome">;
+	profile: Pick<ClaudeRecipe, "home" | "configDir" | "xdgConfigHome" | "xdgStateHome" | "xdgCacheHome">;
 	platformFiles: NativeRecipe["platformFiles"];
 	node: string;
 	executable: string;

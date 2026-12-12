@@ -65,7 +65,7 @@ export function claudeReviewArgv(
 }
 
 export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) => {
-	const { verified, requestedId, cwd, signal, attempt, deadlineMs, claudeCardLimits } = input;
+	const { verified, requestedId, cwd, signal, attempt, deadlineMs, cardLimits } = input;
 	const recipe = verified.recipe;
 	if (
 		recipe.harness !== "claude-code" ||
@@ -78,7 +78,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		return { ok: false, check: "review-runtime-mismatch", detail: "review stopped before spawn" };
 
 	const wantedModel = verified.selection.entry.model;
-	const native = input.claudeCardLimits ? input.nativeCard : undefined;
+	const native = input.cardLimits ? input.nativeCard : undefined;
 	const observation = native ? observeClaudeCard(native.readPaths) : undefined;
 	let submitted = false;
 	let cancelAfterInit = false;
@@ -141,13 +141,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 	signal.addEventListener("abort", onCancel, { once: true });
 	try {
 		running = startInScope(attempt, input.spawner, "review", {
-			argv: claudeReviewArgv(
-				recipe.executable.path,
-				requestedId,
-				wantedModel,
-				input.effort,
-				claudeCardLimits?.maxTurns,
-			),
+			argv: claudeReviewArgv(recipe.executable.path, requestedId, wantedModel, input.effort, cardLimits?.maxTurns),
 			env: { ...verified.env },
 			cwd,
 			output: "pipe",
@@ -187,10 +181,10 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		const awaitingNativeDrain = native && st.stop === "cancelled";
 		const awaitingCancel =
 			!native &&
-			claudeCardLimits &&
+			cardLimits &&
 			st.stop === "cancelled" &&
 			cancelStarted !== null &&
-			performance.now() - cancelStarted <= claudeCardLimits.graceMs;
+			performance.now() - cancelStarted <= cardLimits.graceMs;
 		if (st.stop !== null && !awaitingCancel && !awaitingNativeDrain) return;
 		let record: Fields | null;
 		try {
@@ -243,7 +237,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			)
 				return invalid("terminal native model or session differs");
 			st.result = record;
-			if (claudeCardLimits && record.subtype === "error_max_turns") {
+			if (cardLimits && record.subtype === "error_max_turns") {
 				void halt("limit:turns", "review turn limit exhausted");
 				return;
 			}
@@ -259,9 +253,9 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 	let pending = "";
 	const maxFrame = Math.max(1024 * 1024, verified.qualification.maxPacketBytes * 4);
 	const acceptOutput = (chunk: Buffer) => {
-		if (!claudeCardLimits) return true;
+		if (!cardLimits) return true;
 		if (outputCapped) return false;
-		if (acceptedOutputBytes + chunk.length > claudeCardLimits.maxOutputBytes) {
+		if (acceptedOutputBytes + chunk.length > cardLimits.maxOutputBytes) {
 			outputCapped = true;
 			void halt("limit:output", "combined review stdout/stderr byte limit exceeded");
 			return false;
@@ -299,7 +293,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 	stdout.on("error", () => invalid("native review output failed"));
 	const stderr = child.stderr;
 	const drainedErr =
-		claudeCardLimits && stderr
+		cardLimits && stderr
 			? new Promise<void>((resolve) => {
 					stderr.on("data", acceptOutput);
 					stderr.once("end", resolve);
@@ -307,7 +301,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 					stderr.once("error", () => invalid("native review stderr failed"));
 				})
 			: Promise.resolve();
-	if (!claudeCardLimits) stderr?.resume();
+	if (!cardLimits) stderr?.resume();
 	stdin.on("error", () => invalid("native review input closed"));
 	child.once("error", () => invalid("native review process failed"));
 	const done = (async (): Promise<Evidence> => {
@@ -319,12 +313,12 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 		if (drainedToEnd !== true) {
 			invalid("native review stream did not close");
 			stdout.destroy();
-			if (claudeCardLimits) stderr?.destroy();
+			if (cardLimits) stderr?.destroy();
 		}
 		await stopping;
 		st.finished = true;
 		clear();
-		if (claudeCardLimits && exit.timedOut && st.stop === null) st.stop = "limit:wall";
+		if (cardLimits && exit.timedOut && st.stop === null) st.stop = "limit:wall";
 		const result = st.result;
 		const rawTokens = tokens(result?.usage);
 		const modelUsage = object(object(result?.modelUsage)?.[wantedModel]);
@@ -344,7 +338,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			model: st.id ? wantedModel : null,
 			effort: st.effort,
 			acknowledged: acknowledged ? true : null,
-			...(claudeCardLimits ? { acceptedOutputBytes } : {}),
+			...(cardLimits ? { acceptedOutputBytes } : {}),
 			...(observation
 				? {
 						nativeCard: {
@@ -376,7 +370,7 @@ export const startClaudeReview: ReviewRunner<Launch> = async (input, progress) =
 			detail: clean ? null : (st.detail ?? reason ?? "native review did not settle with a valid result"),
 		};
 	})();
-	if (input.claudeCardLimits && input.nativeCard && !(await scope.ready)) {
+	if (input.cardLimits && input.nativeCard && !(await scope.ready)) {
 		void halt("errored", "native review child was not released for submission");
 	} else if (signal.aborted || st.stop !== null) onCancel();
 	else if (reviewWallRemaining(input) <= 0) void halt("limit:wall");

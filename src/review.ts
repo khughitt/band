@@ -479,9 +479,9 @@ export async function runRoutedReview(
 		},
 		reviewRoute: {
 			...reviewRouteStamp(verified.selection),
-			funding: input.claudeCardLimits && !input.nativeCard ? "offline-fixture" : verified.selection.entry.funding,
+			funding: input.cardLimits && !input.nativeCard ? "offline-fixture" : verified.selection.entry.funding,
 		},
-		reviewFunding: input.claudeCardLimits ? null : reviewFundingStamp(input.verified),
+		reviewFunding: input.cardLimits ? null : reviewFundingStamp(input.verified),
 		requestedEffort: input.effort,
 		evidence: null,
 		submitted: false,
@@ -522,7 +522,7 @@ export async function runRoutedReview(
 		});
 	};
 	const started =
-		!input.claudeCardLimits && input.verified.recipe.harness === "pi"
+		!input.cardLimits && input.verified.recipe.harness === "pi"
 			? await startPiReview(input, progress)
 			: await startClaudeReview(input, progress);
 	if (!started.ok) {

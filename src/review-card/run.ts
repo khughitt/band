@@ -1,19 +1,12 @@
 import { join } from "node:path";
 import { createAttempt } from "../attempts.ts";
-import type { ClaudeEntry } from "../config.ts";
 import { canonicalJson } from "../request.ts";
 import { parseReview, runRoutedReview } from "../review.ts";
-import {
-	type CardLaunch,
-	type Evidence,
-	claudeReviewArgv,
-	reviewMeasures,
-	reviewWallRemaining,
-	startClaudeReview,
-} from "../runtime/index.ts";
+import { type CardLaunch, type Evidence, reviewMeasures, reviewWallRemaining } from "../runtime/index.ts";
 import type { Spawner } from "../scopes.ts";
 import { admitNativeCard } from "./admission.ts";
 import { type Card, sha } from "./card.ts";
+import { harnessOf } from "./harness.ts";
 import {
 	type Disposition,
 	type LaunchPermit,
@@ -26,17 +19,7 @@ import { nativeCanaries, nativeCwd, nativeEnv, nativeExecutable } from "./native
 import { type CardBackend, type Cleanup, hostCardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
 function cardEnv(card: Card): Record<string, string> {
-	if (card.native) return nativeEnv;
-	const recipe = card.recipe;
-	return {
-		PATH: "/usr/bin:/bin",
-		LANG: "C.UTF-8",
-		HOME: recipe.home,
-		CLAUDE_CONFIG_DIR: recipe.configDir,
-		XDG_CONFIG_HOME: recipe.xdgConfigHome,
-		XDG_STATE_HOME: recipe.xdgStateHome,
-		XDG_CACHE_HOME: recipe.xdgCacheHome,
-	};
+	return card.native ? nativeEnv : harnessOf(card.data).env(card.recipe);
 }
 
 function nativeReadPaths(card: Card): Record<string, string> {
@@ -60,16 +43,17 @@ export function cardSpawner(
 	if (!reservation || !permit) throw Error("review card launch requires the locked permit");
 	const { card, slot } = reservation;
 	const binding = card.data.slots[slot];
+	const harness = harnessOf(card.data);
 	let proof: LocalCleanup | undefined = { kind: "no-child" };
 	let cleanup: Cleanup = { term: false, escalated: false };
 	const remainingMs = () => reservation.reservedMono + card.data.limits.wallMs - performance.now();
 	const spawner: Spawner = (spec) => {
-		const argv = claudeReviewArgv(
+		const argv = harness.argv(
 			card.native ? nativeExecutable : card.recipe.executable.path,
-			binding.id,
+			binding,
 			card.data.model,
-			binding.effort,
-			card.data.limits.maxTurns,
+			card.data.limits,
+			card.packet.snapshot.root,
 		);
 		if (
 			canonicalJson(spec.argv) !== canonicalJson(argv) ||
@@ -83,6 +67,7 @@ export function cardSpawner(
 		reservation.recordSetupIntent();
 		proof = undefined;
 		return backend(spec, {
+			slot,
 			recordLaunch: reservation.recordLaunch,
 			remainingMs,
 			beforeRelease() {
@@ -163,6 +148,7 @@ export async function runCardSlot(
 	try {
 		const { card: frozen, slot } = reservation;
 		const binding = frozen.data.slots[slot];
+		const harness = harnessOf(frozen.data);
 		const guard = cardSpawner(reservation, reservation.permit, backend);
 		const attempt = createAttempt(
 			join(binding.output, "attempts"),
@@ -170,16 +156,10 @@ export async function runCardSlot(
 			frozen.data.subject.attempt,
 		);
 		try {
-			const entry: ClaudeEntry = {
-				harness: "claude-code",
-				model: frozen.data.model,
-				family: "anthropic",
-				funding: "included-only",
-				recipe_file: frozen.data.recipe.path,
-				recipe_sha256: frozen.data.recipe.sha256,
-				qualification_file: frozen.path,
-				qualification_sha256: frozen.digest,
-			};
+			const entry = harness.entry({
+				recipe: frozen.data.recipe,
+				qualification: { path: frozen.path, sha256: frozen.digest },
+			});
 			const input: CardLaunch = {
 				verified: {
 					selection: {
@@ -206,14 +186,14 @@ export async function runCardSlot(
 				signal,
 				deadlineMs: reservation.reservedAt + frozen.data.limits.wallMs,
 				deadlineMono: reservation.reservedMono + frozen.data.limits.wallMs,
-				claudeCardLimits: frozen.data.limits,
+				cardLimits: frozen.data.limits,
 				nativeCard: frozen.native
 					? { cancelOnInit: slot === "band-cancellation", readPaths: nativeReadPaths(frozen) }
 					: undefined,
 			};
 			let result: Pick<CardResult, "ok" | "reason" | "evidence">;
 			if (slot === "manual-baseline") {
-				const review = await startClaudeReview(input, (id) => attempt.log.append("review-started", { sessionId: id }));
+				const review = await harness.start(input, (id) => attempt.log.append("review-started", { sessionId: id }));
 				if (!review.ok) result = { ok: false, reason: review.detail, evidence: null };
 				else {
 					const evidence = await review.value.done;

@@ -42,7 +42,7 @@ type LaunchCommon = {
 	signal: AbortSignal;
 	deadlineMs: number;
 };
-export type NativeLaunch = LaunchCommon & { verified: Verified; grant: Grant; claudeCardLimits?: undefined };
+export type NativeLaunch = LaunchCommon & { verified: Verified; grant: Grant; cardLimits?: undefined };
 export type CardLaunch = LaunchCommon & {
 	verified: Pick<Verified, "selection" | "env"> & {
 		recipe: Extract<Recipe, { harness: "claude-code" }>;
@@ -52,11 +52,11 @@ export type CardLaunch = LaunchCommon & {
 	grant: Pick<Grant, "reviewBudget">;
 	deadlineMono: number;
 	nativeCard?: { cancelOnInit: boolean; readPaths: Record<string, string> };
-	claudeCardLimits: { maxTurns: number; maxOutputBytes: number; graceMs: number };
+	cardLimits: { maxTurns: number; maxOutputBytes: number; graceMs: number };
 };
 export type Launch = NativeLaunch | CardLaunch;
 export function reviewWallRemaining(input: Launch): number {
-	return input.claudeCardLimits ? input.deadlineMono - performance.now() : input.deadlineMs - Date.now();
+	return input.cardLimits ? input.deadlineMono - performance.now() : input.deadlineMs - Date.now();
 }
 export type ReviewHandle = { stop: () => Promise<void>; done: Promise<Evidence> };
 export type ReviewRunner<Input extends Launch = NativeLaunch> = (

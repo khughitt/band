@@ -6,6 +6,7 @@ import type { CodeSubject } from "../frozen-subject.ts";
 import { sealReviewPacket } from "../review.ts";
 import { prepareReviewSnapshot } from "../runtime/index.ts";
 import { type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";
+import { cardHarness } from "./harness.ts";
 import { nativeCanaries, nativeCwd, sealNativeRecipe } from "./native.ts";
 
 export type ArtifactContents = Record<"AGENTS.md" | "helper.ts" | "hello.txt" | "alias.ts", string>;
@@ -206,24 +207,21 @@ export async function prepareCardFixture(
 		verifyWorkingFiles,
 	);
 	const { root, home } = prepared;
+	const harness = cardHarness("claude-code");
 	const interpreter = realpathSync(process.execPath);
-	const fixture = fixtureExecutable(interpreter, module);
+	const fixture = fixtureExecutable(interpreter, module, harness.fixtureSha);
 	const executable = { path: join(root, "fixture.ts"), sha256: sha(fixture) };
 	writeFileSync(executable.path, fixture, { flag: "wx", mode: 0o500 });
-	const layout = {
-		home,
-		configDir: join(root, "config"),
-		xdgConfigHome: join(root, "xdg-config"),
-		xdgStateHome: join(root, "xdg-state"),
-		xdgCacheHome: join(root, "xdg-cache"),
-	};
+	const layout = Object.fromEntries(
+		Object.entries(harness.layout).map(([field, directory]) => [field, join(root, directory)]),
+	);
 	for (const dir of Object.values(layout)) if (dir !== home) mkdirSync(dir, { mode: 0o700 });
 	const recipePath = join(root, "recipe.json");
 	writeFileSync(
 		recipePath,
 		JSON.stringify({
 			schema: 1,
-			harness: "claude-code",
+			harness: harness.name,
 			version: "offline-fixture",
 			platform: `${process.platform}/${process.arch}`,
 			payload: [],
