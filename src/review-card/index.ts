@@ -1,4 +1,5 @@
 // Supervised qualification of one disposable review card.
+export { admitCodexCard } from "./admission.ts";
 export {
 	type Card,
 	type CodexControl,
@@ -19,9 +20,18 @@ export {
 	type CodexRecipe,
 	cardHarness,
 	checkCodexLayout,
+	codexControlValid,
 	harnessOf,
 } from "./harness.ts";
-export { type Disposition, type Reservation, reconcile, reserve } from "./journal.ts";
+export {
+	type CodexAdmission,
+	type Disposition,
+	type PreflightScope,
+	type Reservation,
+	reconcile,
+	reserve,
+	reserveCodex,
+} from "./journal.ts";
 export {
 	prepareCardCodexFixture,
 	prepareCardFixture,

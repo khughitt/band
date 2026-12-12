@@ -1,10 +1,11 @@
 import { constants, closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { canonicalJson } from "../request.ts";
-import { parseClaudeAuthObservation, readReviewPin } from "../runtime/index.ts";
+import { codexLoggedInLine, parseClaudeAuthObservation, readReviewPin, withinMs } from "../runtime/index.ts";
 import type { SpawnSpec } from "../scopes.ts";
 import { type Card, sha, slotNames } from "./card.ts";
-import { type PreflightScope, reserveNative } from "./journal.ts";
+import { checkCodexLayout, codexControlValid, harnessOf } from "./harness.ts";
+import { type PreflightScope, reserveCodex, reserveNative } from "./journal.ts";
 import { checkNativeLocalPolicy, nativeEnv, nativeExecutable } from "./native.ts";
 import { type CardBackend, nativeSandbox, startNativeSandbox } from "./sandbox.ts";
 
@@ -173,5 +174,97 @@ export function admitNativeCard(card: Card, name: string, signal: AbortSignal, t
 			throw Error("native approval or login changed during preflight");
 		signal.throwIfAborted();
 		return { ...approval, loginValidUntil: auth.loginValidUntil };
+	});
+}
+
+export function admitCodexCard(card: Card, name: string, signal: AbortSignal, backend: CardBackend) {
+	return reserveCodex(card, name, async (frozen, scope) => {
+		signal.throwIfAborted();
+		const limits = frozen.data.limits;
+		if (!("preflightMs" in limits) || !("preflightOutputBytes" in limits))
+			throw Error("codex card limits require preflight bounds");
+		checkCodexLayout(frozen.recipe);
+		if (!codexControlValid(frozen.control, Date.now())) throw Error("codex control is invalid or expired");
+		const output = await scope(async (recordLaunch, settled) => {
+			const deadline = performance.now() + limits.preflightMs;
+			const spec: SpawnSpec = {
+				unit: "codex-card-preflight",
+				cwd: frozen.packet.snapshot.root,
+				output: "pipe",
+				argv: [frozen.recipe.executable.path, "login", "status"],
+				env: harnessOf(frozen.data).env(frozen.recipe),
+				timeoutMs: limits.preflightMs,
+			};
+			const gate = {
+				slot: "preflight" as const,
+				recordLaunch,
+				remainingMs: () => deadline - performance.now(),
+				settled,
+			};
+			const running = backend(spec, gate);
+			let timedOut = false;
+			const stop = () => {
+				void running.stop();
+			};
+			const timer = setTimeout(
+				() => {
+					timedOut = true;
+					stop();
+				},
+				Math.max(1, limits.preflightMs),
+			);
+			signal.addEventListener("abort", stop, { once: true });
+			try {
+				if (signal.aborted) stop();
+				running.child.stdin?.end();
+				let size = 0;
+				const chunks: Buffer[] = [];
+				const collect = (chunk: Buffer, keep: boolean) => {
+					size += chunk.length;
+					if (size > limits.preflightOutputBytes) stop();
+					else if (keep) chunks.push(chunk);
+				};
+				const drain = (stream: NodeJS.ReadableStream | null | undefined, keep: boolean) =>
+					stream
+						? new Promise<void>((resolve) => {
+								stream.on("data", (chunk: Buffer) => collect(chunk, keep));
+								stream.once("end", resolve);
+								stream.once("close", resolve);
+								stream.once("error", resolve);
+							})
+						: Promise.resolve();
+				const drainedOut = drain(running.child.stdout, true);
+				const drainedErr = drain(running.child.stderr, false);
+				const exit = await running.done;
+				if (
+					(await withinMs(
+						Promise.all([drainedOut, drainedErr]).then(() => true),
+						limits.graceMs,
+					)) !== true
+				) {
+					running.child.stdout?.destroy();
+					running.child.stderr?.destroy();
+					throw Error("codex preflight output stream did not close");
+				}
+				signal.throwIfAborted();
+				if (size > limits.preflightOutputBytes) throw Error("codex preflight output exceeded its bound");
+				if (timedOut || exit.timedOut) throw Error("codex preflight exceeded its deadline");
+				if (exit.code !== 0 || exit.signal !== null || exit.error || exit.stopped || exit.leftover)
+					throw Error("codex preflight status check failed");
+				return Buffer.concat(chunks);
+			} finally {
+				clearTimeout(timer);
+				signal.removeEventListener("abort", stop);
+			}
+		});
+		let line: string;
+		try {
+			line = new TextDecoder("utf-8", { fatal: true }).decode(output).replace(/\r?\n$/, "");
+		} catch {
+			throw Error("codex preflight status output is not valid UTF-8");
+		}
+		if (line !== codexLoggedInLine) throw Error("codex preflight status line differs from expected login mode");
+		checkCodexLayout(frozen.recipe);
+		signal.throwIfAborted();
 	});
 }

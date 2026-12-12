@@ -71,7 +71,10 @@ export function cardSpawner(
 			recordLaunch: reservation.recordLaunch,
 			remainingMs,
 			beforeRelease() {
-				const expiry = reservation.approval?.loginValidUntil;
+				const expiry =
+					reservation.approval && "loginValidUntil" in reservation.approval
+						? reservation.approval.loginValidUntil
+						: null;
 				if (expiry != null && Date.now() >= expiry) throw Error("native plan login expired before release");
 			},
 			settled(result, observed) {
@@ -172,7 +175,10 @@ export async function runCardSlot(
 					recipe: frozen.native
 						? { ...frozen.recipe, executable: { ...frozen.recipe.executable, path: nativeExecutable } }
 						: frozen.recipe,
-					loginValidUntil: reservation.approval?.loginValidUntil ?? null,
+					loginValidUntil:
+						reservation.approval && "loginValidUntil" in reservation.approval
+							? reservation.approval.loginValidUntil
+							: null,
 					env: cardEnv(frozen),
 					qualification: { maxPacketBytes: frozen.packet.bytes.length, cleanupTailMs: frozen.data.limits.cleanupMs },
 				},

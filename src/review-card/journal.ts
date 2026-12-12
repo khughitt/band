@@ -13,6 +13,7 @@ import {
 	stateId,
 	witnessRecord,
 } from "./card.ts";
+import { type CodexRecipe, codexControlValid, harnessOf } from "./harness.ts";
 
 export type ProcessIdentity = { pid: number; startTicks: string };
 export type LaunchIdentities = { wrapper: ProcessIdentity; init: ProcessIdentity; inner: ProcessIdentity };
@@ -23,6 +24,7 @@ export type LaunchPermit = { readonly binding: string };
 type Active = { slot: Slot; controller: ProcessIdentity; setup: boolean; preflight?: true; launch?: LaunchIdentities };
 type Ledger = { consumed: Slot[]; stopped?: true; active?: Active; previous: string; count: number };
 type NativeAdmission = { decision: string; digest: string; control: string; loginValidUntil: number | null };
+export type CodexAdmission = { control: string; validUntil: number };
 export type PreflightScope = <T>(
 	run: (recordLaunch: (identities: LaunchIdentities) => void, settled: (proof: LocalCleanup) => void) => Promise<T>,
 ) => Promise<T>;
@@ -30,7 +32,7 @@ const outcomes = ["completed", "cancelled", "inconclusive", "incompatible", "ref
 export type NativeOutcome = (typeof outcomes)[number];
 
 export type Reservation = {
-	readonly approval?: NativeAdmission;
+	readonly approval?: NativeAdmission | CodexAdmission;
 	readonly card: Card;
 	readonly slot: Slot;
 	readonly permit: LaunchPermit;
@@ -92,6 +94,7 @@ function replay(log: EventLog, card: Card): Ledger {
 	requireState(
 		!tornTail && genesis?.type === "genesis" && genesis.card === card.digest && genesis.packet === card.packet.digest,
 	);
+	const allowsPreflight = Boolean(card.native) || harnessOf(card.data).preflight;
 	const ledger: Ledger = { consumed: [], previous: witness(genesis), count: events.length };
 	for (const event of events.slice(1)) {
 		requireState(
@@ -102,7 +105,11 @@ function replay(log: EventLog, card: Card): Ledger {
 		const active = ledger.active;
 		if (event.type === "preflight") {
 			requireState(
-				card.native && !ledger.stopped && !active && !ledger.consumed.includes(slot) && isIdentity(event.controller),
+				allowsPreflight &&
+					!ledger.stopped &&
+					!active &&
+					!ledger.consumed.includes(slot) &&
+					isIdentity(event.controller),
 			);
 			ledger.active = { slot, controller: event.controller, setup: true, preflight: true };
 		} else if (event.type === "reserve") {
@@ -220,7 +227,11 @@ function controllerIdentity(): ProcessIdentity {
 	return { pid: process.pid, startTicks: startTicks(process.pid) };
 }
 
-function reserveLocked(store: ReturnType<typeof locked>, slot: Slot, approval?: NativeAdmission): Reservation {
+function reserveLocked(
+	store: ReturnType<typeof locked>,
+	slot: Slot,
+	approval?: NativeAdmission | CodexAdmission,
+): Reservation {
 	const { card, lock, ledger } = store;
 	const binding = card.data.slots[slot];
 	const controller = controllerIdentity();
@@ -308,53 +319,103 @@ export function reserve(candidate: Card, name: string): Reservation {
 	}
 }
 
-export async function reserveNative(
+type PreflightStats = { entered: number; passed: number };
+
+async function reserveWithPreflight(
 	candidate: Card,
 	name: string,
-	preflight: (card: Card, scope: PreflightScope) => Promise<NativeAdmission>,
+	requireCard: (card: Card) => void,
+	admit: (card: Card, scope: PreflightScope, stats: () => PreflightStats) => Promise<NativeAdmission | CodexAdmission>,
 ): Promise<Reservation> {
 	const slot = findSlot(name);
 	const store = locked(candidate);
 	const { card, ledger } = store;
-	try {
-		if (!card.native) throw Error("native card required");
+	let entered = 0;
+	let passed = 0;
+	const scope: PreflightScope = async (run) => {
+		entered++;
 		checkAvailable(ledger, slot);
-		const approval = await preflight(card, async (run) => {
-			checkAvailable(ledger, slot);
-			const active: Active = { slot, controller: controllerIdentity(), setup: true, preflight: true };
-			append(store, slot, "preflight", { controller: active.controller });
-			ledger.active = active;
-			const cleanup: { proof?: LocalCleanup } = {};
-			const result = await run(
-				(identities) => {
-					requireState(ledger.active === active && !active.launch && isLaunch(identities));
-					append(store, slot, "launch", { identities });
-					active.launch = identities;
-				},
-				(proof) => {
-					cleanup.proof = proof;
-				},
-			).then(
-				(value) => ({ ok: true, value }) as const,
-				(error: unknown) => ({ ok: false, error }) as const,
-			);
-			const proof = cleanup.proof;
-			if (
-				!proof ||
-				(proof.kind === "no-child" ? active.launch : !active.launch || !emptyScope(active.launch, proof.observe))
-			)
-				throw Error("native preflight cleanup is unverified");
-			append(store, slot, "settle", { proof: proof.kind });
-			ledger.active = undefined;
-			if (!result.ok) throw result.error;
-			return result.value;
-		});
+		const active: Active = { slot, controller: controllerIdentity(), setup: true, preflight: true };
+		append(store, slot, "preflight", { controller: active.controller });
+		ledger.active = active;
+		const cleanup: { proof?: LocalCleanup } = {};
+		const result = await run(
+			(identities) => {
+				requireState(ledger.active === active && !active.launch && isLaunch(identities));
+				append(store, slot, "launch", { identities });
+				active.launch = identities;
+			},
+			(proof) => {
+				cleanup.proof = proof;
+			},
+		).then(
+			(value) => ({ ok: true, value }) as const,
+			(error: unknown) => ({ ok: false, error }) as const,
+		);
+		const proof = cleanup.proof;
+		if (
+			!proof ||
+			(proof.kind === "no-child" ? active.launch : !active.launch || !emptyScope(active.launch, proof.observe))
+		)
+			throw Error("native preflight cleanup is unverified");
+		append(store, slot, "settle", { proof: proof.kind });
+		ledger.active = undefined;
+		if (!result.ok) throw result.error;
+		if (active.launch) passed++;
+		return result.value;
+	};
+	try {
+		requireCard(card);
+		checkAvailable(ledger, slot);
+		const approval = await admit(card, scope, () => ({ entered, passed }));
 		checkAvailable(ledger, slot);
 		return reserveLocked(store, slot, approval);
 	} catch (error) {
 		store.lock.release();
 		throw error;
 	}
+}
+
+export function reserveNative(
+	candidate: Card,
+	name: string,
+	preflight: (card: Card, scope: PreflightScope) => Promise<NativeAdmission>,
+): Promise<Reservation> {
+	return reserveWithPreflight(
+		candidate,
+		name,
+		(card) => {
+			if (!card.native) throw Error("native card required");
+		},
+		(card, scope) => preflight(card, scope),
+	);
+}
+
+export function reserveCodex(
+	candidate: Card,
+	name: string,
+	status: (card: Card<CodexRecipe>, scope: PreflightScope) => Promise<void>,
+): Promise<Reservation> {
+	return reserveWithPreflight(
+		candidate,
+		name,
+		(card) => {
+			if (card.data.schema !== 3 || card.recipe.harness !== "codex" || !card.data.control || !card.control)
+				throw Error("codex schema-3 card required");
+		},
+		async (card, scope, stats) => {
+			await status(card as Card<CodexRecipe>, scope);
+			const { entered, passed } = stats();
+			if (entered !== 1 || passed !== 1) throw Error("codex preflight did not run");
+			const current = openCard(card.path, card.digest);
+			if (!current.control || !current.data.control || !codexControlValid(current.control, Date.now()))
+				throw Error("codex control is invalid or expired");
+			return {
+				control: current.data.control.sha256,
+				validUntil: Date.parse(current.control.validUntil),
+			};
+		},
+	);
 }
 
 export function reconcile(candidate: Card, observe: ObserveProcess = observeProcess): Disposition {

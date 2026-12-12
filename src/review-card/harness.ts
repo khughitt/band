@@ -53,6 +53,7 @@ export type CardHarness = {
 	model: string;
 	efforts: readonly ("medium" | "high")[];
 	fixtureSha: string;
+	preflight: boolean;
 	readRecipe(pin: Pin): CardRecipe;
 	layout: Readonly<Record<string, string>>;
 	env(recipe: CardDirectories): Record<string, string>;
@@ -66,6 +67,7 @@ const claude: CardHarness = Object.freeze({
 	model: claudeModel,
 	efforts: Object.freeze(["medium", "high"] as const),
 	fixtureSha: "e1fc6c0c22bb8569e6334fc9992d2b5073aa648b34be24f2c7f9a66f4b30abdd",
+	preflight: false,
 	readRecipe: readClaudeRecipe,
 	layout: claudeLayout,
 	env: (recipe: CardDirectories) => {
@@ -100,6 +102,7 @@ const codex: CardHarness = Object.freeze({
 	model: codexFixtureModel,
 	efforts: Object.freeze(["medium"] as const),
 	fixtureSha: "a933006b488f746b555d8035ad81b0c50d1b77572f8d4b633b38e1b4b87d4748",
+	preflight: true,
 	readRecipe: readCodexRecipe,
 	layout: codexLayout,
 	env: (recipe: CardDirectories) => {
@@ -162,4 +165,44 @@ export function checkCodexLayout(recipe: CodexRecipe): void {
 	const bytes = readReviewPin(recipe.config, "codex review overlay", true);
 	if (!bytes.equals(Buffer.from(codexOverlay("medium"))))
 		throw Error("codex review overlay differs from the pinned template");
+}
+
+type CodexControlValues = {
+	schema: number;
+	authMode: string;
+	spendableCredits?: number;
+	autoReload: boolean;
+	exclusiveCustody: boolean;
+	accountBinding: string;
+	validFrom: string;
+	validUntil: string;
+};
+
+const hexDigest = /^[0-9a-f]{64}$/;
+const utcInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+function parseInstant(value: unknown): number {
+	if (typeof value !== "string" || !utcInstant.test(value)) return Number.NaN;
+	const timestamp = Date.parse(value);
+	return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 19) === value.slice(0, 19)
+		? timestamp
+		: Number.NaN;
+}
+
+/** Value and validity-interval rule for a Codex owner control attestation, checked before launch and before reserve. */
+export function codexControlValid(control: CodexControlValues | undefined, now = Date.now()): boolean {
+	if (!control || !Number.isFinite(now)) return false;
+	if (
+		control.schema !== 1 ||
+		control.authMode !== "chatgpt" ||
+		control.spendableCredits !== 0 ||
+		control.autoReload !== false ||
+		control.exclusiveCustody !== true ||
+		typeof control.accountBinding !== "string" ||
+		!hexDigest.test(control.accountBinding)
+	)
+		return false;
+	const from = parseInstant(control.validFrom);
+	const until = parseInstant(control.validUntil);
+	return from <= now && now < until;
 }
