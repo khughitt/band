@@ -4,7 +4,7 @@ import { canonicalJson } from "../request.ts";
 import { parseReview, runRoutedReview } from "../review.ts";
 import { type CardLaunch, type Evidence, reviewMeasures, reviewWallRemaining } from "../runtime/index.ts";
 import type { Spawner } from "../scopes.ts";
-import { admitNativeCard } from "./admission.ts";
+import { admitCodexCard, admitNativeCard } from "./admission.ts";
 import { type Card, sha } from "./card.ts";
 import { harnessOf } from "./harness.ts";
 import {
@@ -71,11 +71,14 @@ export function cardSpawner(
 			recordLaunch: reservation.recordLaunch,
 			remainingMs,
 			beforeRelease() {
-				const expiry =
-					reservation.approval && "loginValidUntil" in reservation.approval
-						? reservation.approval.loginValidUntil
-						: null;
-				if (expiry != null && Date.now() >= expiry) throw Error("native plan login expired before release");
+				const approval = reservation.approval;
+				if (!approval) return;
+				if ("loginValidUntil" in approval) {
+					if (approval.loginValidUntil != null && Date.now() >= approval.loginValidUntil)
+						throw Error("native plan login expired before release");
+				} else if (Date.now() >= approval.validUntil) {
+					throw Error("codex control expired before release");
+				}
 			},
 			settled(result, observed) {
 				proof = result;
@@ -147,7 +150,11 @@ export async function runCardSlot(
 					startNativeSandbox(nativeSandbox(card, true, false), spec, gate, card.data.limits)) satisfies CardBackend)
 			: hostCardBackend(card));
 	signal.throwIfAborted();
-	const reservation = card.native ? await admitNativeCard(card, name, signal, testBackend) : reserve(card, name);
+	const reservation = card.native
+		? await admitNativeCard(card, name, signal, testBackend)
+		: card.data.schema === 3
+			? await admitCodexCard(card, name, signal, backend)
+			: reserve(card, name);
 	try {
 		const { card: frozen, slot } = reservation;
 		const binding = frozen.data.slots[slot];
@@ -199,7 +206,19 @@ export async function runCardSlot(
 			};
 			let result: Pick<CardResult, "ok" | "reason" | "evidence">;
 			if (slot === "manual-baseline") {
-				const review = await harness.start(input, (id) => attempt.log.append("review-started", { sessionId: id }));
+				const review = await harness.start(input, (id, observed) =>
+					attempt.log.append(
+						"review-started",
+						harness.name === "codex"
+							? {
+									sessionId: id,
+									nativeRef: `codex:${id}`,
+									observedModel: observed.model,
+									observedEffort: observed.effort,
+								}
+							: { sessionId: id },
+					),
+				);
 				if (!review.ok) result = { ok: false, reason: review.detail, evidence: null };
 				else {
 					const evidence = await review.value.done;
@@ -272,7 +291,15 @@ export async function runCardSlot(
 				return { ...result, ...disposition, cleanup, inconclusive, slot, receipt };
 			}
 			const disposition = guard.settle();
-			attempt.log.append("offline-review-ended", { ...result, cleanup, inconclusive, providerSettlement: "unknown" });
+			attempt.log.append("offline-review-ended", {
+				...result,
+				...(harness.name === "codex"
+					? { nativeRef: result.evidence?.sessionId ? `codex:${result.evidence.sessionId}` : null }
+					: {}),
+				cleanup,
+				inconclusive,
+				providerSettlement: "unknown",
+			});
 			return { ...result, ...disposition, cleanup, inconclusive, slot };
 		} finally {
 			attempt.lock.release();

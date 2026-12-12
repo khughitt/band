@@ -33,6 +33,7 @@ import {
 	reviewWallRemaining,
 	runDefaultPiReview,
 	startClaudeReview,
+	startCodexReview,
 	startPiReview,
 } from "./runtime/index.ts";
 import type { Exit, Running, Spawner } from "./scopes.ts";
@@ -496,6 +497,8 @@ export async function runRoutedReview(
 	});
 	if (input.signal.aborted) return refuse("review stopped: cancelled");
 	if (reviewWallRemaining(input) <= 0) return refuse("review stopped: launch deadline elapsed");
+	if (!input.cardLimits && (input.verified.recipe.harness === "codex" || routed.reviewRoute.harness === "codex"))
+		return refuse("review-route-not-enabled: Codex review is restricted to supervised cards");
 	if (attempt.log.read().events.some((e) => e.type === "review-submit-intent"))
 		return refuse("the attempt's single review submission was already reserved");
 	try {
@@ -510,21 +513,25 @@ export async function runRoutedReview(
 		return refuse("review submission intent could not be recorded");
 	}
 	routed.submitted = true;
+	const isCodex = Boolean(input.cardLimits && input.verified.recipe.harness === "codex");
 	const progress: Parameters<ReviewRunner>[1] = (id, observed) => {
 		attempt.log.append("review-started", {
 			model: routed.reviewRoute.model,
 			reviewRoute: routed.reviewRoute,
 			packet: routed.packet,
 			sessionId: id,
+			...(isCodex ? { nativeRef: `codex:${id}` } : {}),
 			requestedEffort: input.effort,
 			observedModel: observed.model,
 			observedEffort: observed.effort,
 		});
 	};
 	const started =
-		!input.cardLimits && input.verified.recipe.harness === "pi"
-			? await startPiReview(input, progress)
-			: await startClaudeReview(input, progress);
+		input.cardLimits && input.verified.recipe.harness === "codex"
+			? await startCodexReview(input, progress)
+			: !input.cardLimits && input.verified.recipe.harness === "pi"
+				? await startPiReview(input, progress)
+				: await startClaudeReview(input, progress);
 	if (!started.ok) {
 		routed.cancelRequested = input.signal.aborted;
 		return refuse(`${started.check}: ${started.detail}`);
