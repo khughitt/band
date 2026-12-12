@@ -102,6 +102,40 @@ function decodeAttempt(item: Fields): ConfinementAttempt | null {
 }
 const emptyExit: Exit = { code: null, signal: null, timedOut: false, stopped: false };
 
+type Counters = NonNullable<Evidence["codexCard"]>["counters"];
+const noCounters: Counters = { cached: null, cacheWrite: null, reasoning: null };
+const usageKeys = [
+	"input_tokens",
+	"output_tokens",
+	"cached_input_tokens",
+	"cache_write_input_tokens",
+	"reasoning_output_tokens",
+] as const;
+
+/**
+ * The usage a completed turn carries, or null when it is missing or malformed. The total is input plus output; the
+ * cached, cache-write and reasoning counters stand beside it. The writer emits an all-zero object when no token
+ * update arrived, so that object is unknown usage, never a measured zero.
+ */
+function turnUsage(value: unknown): { tokens: number | null; counters: Counters } | null {
+	const usage = object(value);
+	if (!usage) return null;
+	// Per key: undefined when absent, null when present and not a non-negative integer.
+	const [input, output, cached, cacheWrite, reasoning] = usageKeys.map((key) => {
+		const counter = usage[key];
+		if (counter === undefined) return undefined;
+		return typeof counter === "number" && Number.isSafeInteger(counter) && counter >= 0 ? counter : null;
+	});
+	if (input == null || output == null || cached === null || cacheWrite === null || reasoning === null) return null;
+	if (!Number.isSafeInteger(input + output)) return null;
+	if (input + output + (cached ?? 0) + (cacheWrite ?? 0) + (reasoning ?? 0) === 0)
+		return { tokens: null, counters: noCounters };
+	return {
+		tokens: input + output,
+		counters: { cached: cached ?? null, cacheWrite: cacheWrite ?? null, reasoning: reasoning ?? null },
+	};
+}
+
 /** Runs one Codex card review and holds its JSONL stream to the contract read from the reference build's source. */
 export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress) => {
 	const { verified, cwd, signal, attempt, deadlineMs, cardLimits } = input;
@@ -119,6 +153,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		messages: { text: string; phase: unknown }[];
 		items: { type: string; status: string | null }[];
 		attempts: Map<string, ConfinementAttempt>;
+		usage: NonNullable<ReturnType<typeof turnUsage>>;
 		text: string | null;
 		stop: SessionStop | null;
 		detail: string | null;
@@ -129,6 +164,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		messages: [],
 		items: [],
 		attempts: new Map(),
+		usage: { tokens: null, counters: noCounters },
 		text: null,
 		stop: null,
 		detail: null,
@@ -266,12 +302,16 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			case "turn.started":
 				st.turns = 1;
 				return;
-			case "turn.completed":
+			case "turn.completed": {
 				if (st.turns === 0) return invalid("turn.completed outside a turn");
+				const usage = turnUsage(record.usage);
+				if (!usage) return invalid("turn.completed without valid usage");
+				st.usage = usage;
 				st.completed = true;
 				st.text = answer();
 				if (st.text === null) failed("no terminal answer");
 				return;
+			}
 			// A usage-limit failure arrives as one of these two; neither is retried.
 			case "turn.failed":
 				return failed("native turn failed");
@@ -374,12 +414,13 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			acceptedOutputBytes,
 			codexCard: {
 				items: st.items,
-				counters: { cached: null, cacheWrite: null, reasoning: null },
+				counters: st.usage.counters,
 				attempts: Object.fromEntries(st.attempts),
 				mismatch: mismatch(),
 			},
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
-			usage: reviewMeasures(null, null, "Codex exec stream", clean),
+			// Quota debit and cash stay unknown in every case.
+			usage: reviewMeasures(st.usage.tokens, null, "Codex exec stream", clean),
 			text: clean ? st.text : null,
 			stop: st.stop ?? (clean ? "settled" : "errored"),
 			detail: clean ? null : (st.detail ?? refusal),

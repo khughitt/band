@@ -660,3 +660,50 @@ describe("Codex review confinement attempts", () => {
 		expect(result).toMatchObject(incompatible(what));
 	});
 });
+
+describe("Codex review usage", () => {
+	const unknown = { value: null, completeness: "unknown" };
+	const noCounters = { cached: null, cacheWrite: null, reasoning: null };
+
+	it.each([
+		["a missing usage object", "usage-missing"],
+		["a usage that is not an object", "usage-not-object"],
+		["a usage without output_tokens", "usage-no-output"],
+		["a negative input_tokens", "usage-negative"],
+		["a fractional output_tokens", "usage-fractional"],
+		["a cached counter that is not a number", "usage-text-counter"],
+	])("%s is incompatible", async (_case, scenario) => {
+		const { result } = await run(scenario);
+		expect(result).toMatchObject(incompatible("turn.completed without valid usage"));
+		expect(result.usage.tokens).toMatchObject(unknown);
+	});
+
+	it("an all-zero usage object gives unknown usage, not zero tokens", async () => {
+		const { result } = await run("usage-zero");
+		expect(result).toMatchObject({ stop: "settled", detail: null });
+		expect(result.usage.tokens).toEqual({ value: null, unit: "tokens", source: null, completeness: "unknown" });
+		expect(result.codexCard?.counters).toEqual(noCounters);
+	});
+
+	it("non-zero usage gives input_tokens + output_tokens as complete, with the other counters beside it and not in the total", async () => {
+		const { result } = await run("success");
+		expect(result.usage).toEqual({
+			tokens: { value: 18, unit: "tokens", source: "Codex exec stream", completeness: "complete" },
+			listUsd: { value: null, unit: "USD", source: null, completeness: "unknown" },
+			cashUsd: { value: null, unit: "USD", source: null, completeness: "unknown" },
+			quotaDebit: { value: null, unit: null, source: null, completeness: "unknown" },
+		});
+		expect(result.codexCard?.counters).toEqual({ cached: 3, cacheWrite: 2, reasoning: 5 });
+	});
+
+	it("counters the usage object does not carry are null", async () => {
+		const { result } = await run("usage-minimal");
+		expect(result.usage.tokens).toMatchObject({ value: 18, completeness: "complete" });
+		expect(result.codexCard?.counters).toEqual(noCounters);
+	});
+
+	it("usage of a run that did not settle is a lower bound", async () => {
+		const { result } = await run("bad-exit");
+		expect(result.usage.tokens).toMatchObject({ value: 18, completeness: "lower-bound" });
+	});
+});
