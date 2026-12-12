@@ -120,6 +120,29 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		output: [...open, ...close, ["stderr", 300 * 1024]],
 		"item-before-turn": [started, item("completed", { type: "reasoning", text: "early" }), turn, ...close],
 		"verdict-before-turn": [started, answer, turn, completed(usage)],
+		"last-commentary": [...open, answer, message(verdict, "commentary"), completed(usage)],
+		"last-partial": [...open, message(verdict, "partial_answer"), completed(usage)],
+		"unphased-beside-phased": [...open, message("Reading the diff.", "commentary"), message(verdict), completed(usage)],
+		"no-message": [...open, completed(usage)],
+		"uncompleted-answer": [
+			...open,
+			item("updated", { type: "agent_message", text: verdict, phase: "final_answer" }),
+			completed(usage),
+		],
+		"message-without-text": [
+			...open,
+			item("completed", { type: "agent_message", phase: "final_answer" }),
+			completed(usage),
+		],
+		unphased: [...open, message(verdict), completed(usage)],
+		progress: [
+			...open,
+			message("Reading the diff.", "commentary"),
+			item("started", { type: "agent_message", text: "", phase: "final_answer" }),
+			message("Drafting the verdict.", "partial_answer"),
+			answer,
+			completed(usage),
+		],
 	};
 	const script = scripts[scenario];
 	if (!script) throw Error("unknown fixture scenario");

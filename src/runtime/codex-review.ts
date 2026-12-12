@@ -99,14 +99,15 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 	if (signal.aborted || reviewWallRemaining(input) <= 0)
 		return { ok: false, check: "review-runtime-mismatch", detail: "review stopped before spawn" };
 
-	const st: { id: string | null; turns: number; completed: boolean; stop: SessionStop | null; detail: string | null } =
-		{
-			id: null,
-			turns: 0,
-			completed: false,
-			stop: null,
-			detail: null,
-		};
+	const st: {
+		id: string | null;
+		turns: number;
+		completed: boolean;
+		messages: { text: string; phase: unknown }[];
+		text: string | null;
+		stop: SessionStop | null;
+		detail: string | null;
+	} = { id: null, turns: 0, completed: false, messages: [], text: null, stop: null, detail: null };
 	const graceMs = reviewCleanupTail(verified.qualification);
 	let running: Running | undefined;
 	let stopping: Promise<void> | undefined;
@@ -165,6 +166,21 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		void halt("errored", detail);
 	};
 	const invalid = (what: string) => failed(`incompatible Codex stream: ${what}`);
+	const item = (event: string, value: unknown) => {
+		const fields = object(value);
+		if (event === "item.completed" && fields?.type === "agent_message") {
+			if (typeof fields.text !== "string") return invalid("malformed agent message");
+			st.messages.push({ text: fields.text, phase: fields.phase ?? null });
+		}
+	};
+	// The result is the turn's last completed message, judged by its phase. An absent phase means unknown in the
+	// source, so an unphased message is the answer only when no message in the turn carries a phase.
+	const answer = () => {
+		const last = st.messages.at(-1);
+		if (!last) return null;
+		const phased = st.messages.some((message) => message.phase !== null);
+		return last.phase === "final_answer" || !phased ? last.text : null;
+	};
 	const event = (line: string) => {
 		if (st.stop !== null) return;
 		let record: Fields | null;
@@ -202,6 +218,8 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			case "turn.completed":
 				if (st.turns === 0) return invalid("turn.completed outside a turn");
 				st.completed = true;
+				st.text = answer();
+				if (st.text === null) failed("no terminal answer");
 				return;
 			// A usage-limit failure arrives as one of these two; neither is retried.
 			case "turn.failed":
@@ -213,7 +231,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			case "item.completed":
 				// A verdict cannot arrive ahead of an empty turn.
 				if (st.turns === 0) return invalid("item outside its turn");
-				return;
+				return item(record.type, record.item);
 			default:
 				return invalid("unlisted event type");
 		}
@@ -305,7 +323,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			acceptedOutputBytes,
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
 			usage: reviewMeasures(null, null, "Codex exec stream", clean),
-			text: null,
+			text: clean ? st.text : null,
 			stop: st.stop ?? (clean ? "settled" : "errored"),
 			detail: clean ? null : (st.detail ?? refusal),
 		};

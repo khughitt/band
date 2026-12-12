@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAttempt } from "../src/attempts.ts";
 import { canonicalJson } from "../src/request.ts";
+import { parseReview } from "../src/review.ts";
 import {
 	type CardLaunch,
 	type CodexCardEntry,
@@ -533,5 +534,41 @@ describe("Codex review turn and events", () => {
 		expect(result).toMatchObject({ stop: "limit:output", text: null });
 		expect(result.acceptedOutputBytes).toBeGreaterThan(300 * 1024 - 64 * 1024);
 		expect(result.acceptedOutputBytes).toBeLessThanOrEqual(cap);
+	});
+});
+
+describe("Codex review result", () => {
+	const fence = "`".repeat(3);
+	const verdict = `${fence}band-review\n{"verdict":"pass","findings":[],"unverified":[]}\n${fence}`;
+
+	it.each([
+		["last message commentary", "last-commentary"],
+		["last message partial_answer", "last-partial"],
+		["an unphased last message beside a phased one", "unphased-beside-phased"],
+		["a turn with no agent_message", "no-message"],
+		["an agent_message that never completes", "uncompleted-answer"],
+	])("%s stops errored with no terminal answer", async (_case, scenario) => {
+		const { result, thread } = await run(scenario);
+		expect(result).toMatchObject({
+			stop: "errored",
+			detail: "no terminal answer",
+			text: null,
+			sessionId: thread(),
+		});
+	});
+
+	it.each([
+		["an unphased only message", "unphased"],
+		["a final_answer after progress messages", "progress"],
+		["the clean run's final_answer", "success"],
+	])("%s is accepted as the result", async (_case, scenario) => {
+		const { result } = await run(scenario);
+		expect(result).toMatchObject({ stop: "settled", detail: null, text: verdict, exit: { code: 0, stopped: false } });
+		expect(parseReview(result.text)).toMatchObject({ ok: true, verdict: "pass" });
+	});
+
+	it("a completed agent_message without text is incompatible", async () => {
+		const { result } = await run("message-without-text");
+		expect(result).toMatchObject(incompatible("malformed agent message"));
 	});
 });
