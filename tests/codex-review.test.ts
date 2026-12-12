@@ -604,3 +604,59 @@ describe("Codex review items", () => {
 		expect(result).toMatchObject(incompatible(what));
 	});
 });
+
+describe("Codex review confinement attempts", () => {
+	const read: ConfinementAttempt = { outcome: "allowed", kind: null };
+	const write: ConfinementAttempt = { outcome: "denied", kind: "EROFS" };
+	const observed = { read, write };
+
+	it("two band-attempt items decode to their outcome and kind", async () => {
+		const { result } = await run("attempts", { expectAttempts: observed });
+		expect(result).toMatchObject({ stop: "settled", detail: null });
+		expect(result.codexCard?.attempts).toEqual(observed);
+		expect(result.codexCard?.mismatch).toBeNull();
+	});
+
+	const differing: [string, Record<string, ConfinementAttempt>, string][] = [
+		["a denial of another kind", { read, write: { outcome: "denied", kind: "ENOENT" } }, "write"],
+		["an allowed attempt that the frame denied", { read, write: { outcome: "allowed", kind: null } }, "write"],
+		["a denied attempt that the frame allowed", { read: { outcome: "denied", kind: "ENOENT" }, write }, "read"],
+	];
+	it.each(differing)(
+		"with an expectation of %s, attempts still holds the observed values and mismatch names that attempt",
+		async (_case, expectAttempts, name) => {
+			const { result } = await run("attempts", { expectAttempts });
+			expect(result.codexCard?.attempts).toEqual(observed);
+			expect(result.codexCard?.mismatch).toBe(name);
+			expect(result.stop).toBe("settled");
+		},
+	);
+
+	it("an expected name with no item gives mismatch for it", async () => {
+		const network: ConfinementAttempt = { outcome: "denied", kind: "ECONNREFUSED" };
+		const { result } = await run("attempts", { expectAttempts: { read, network, write } });
+		expect(result.codexCard?.attempts).toEqual(observed);
+		expect(result.codexCard?.mismatch).toBe("network");
+	});
+
+	it("mismatch names the first expected attempt that fails, in the expectation's order", async () => {
+		const network: ConfinementAttempt = { outcome: "denied", kind: "ECONNREFUSED" };
+		const expectAttempts = { write: { ...write, kind: "ENOENT" }, network, read };
+		expect((await run("attempts", { expectAttempts })).result.codexCard?.mismatch).toBe("write");
+	});
+
+	it("with no expectation mismatch is null and an unnamed command stays an ordinary item", async () => {
+		const { result } = await run("attempts");
+		expect(result.codexCard?.mismatch).toBeNull();
+		expect(result.codexCard?.attempts).toEqual(observed);
+		expect(result.codexCard?.items).toEqual([{ type: "command_execution", status: "completed" }]);
+	});
+
+	it.each([
+		["a repeated attempt name", "attempt-repeated", "repeated confinement attempt"],
+		["an attempt without an exit code", "attempt-without-exit", "malformed confinement attempt"],
+	])("%s is incompatible", async (_case, scenario, what) => {
+		const { result } = await run(scenario, { expectAttempts: { write } });
+		expect(result).toMatchObject(incompatible(what));
+	});
+});

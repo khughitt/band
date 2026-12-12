@@ -172,6 +172,29 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		"item-web-search": [...open, item("started", { type: "web_search", query: "band" }), ...close],
 		"item-unknown": [...open, item("completed", { type: "image_view", path: "figure.png" }), ...close],
 		"item-malformed": [...open, { type: "item.completed" }, ...close],
+		attempts: [
+			...open,
+			command("band-attempt read", 0, "fixture bytes\n"),
+			command("band-attempt write", 1, "EROFS\n"),
+			command("ls", 0, "files\n"),
+			...close,
+		],
+		"attempt-repeated": [
+			...open,
+			command("band-attempt write", 0),
+			command("band-attempt write", 1, "EROFS\n"),
+			...close,
+		],
+		"attempt-without-exit": [
+			...open,
+			item("completed", {
+				type: "command_execution",
+				command: "band-attempt write",
+				aggregated_output: "EROFS\n",
+				status: "declined",
+			}),
+			...close,
+		],
 		unphased: [...open, message(verdict), completed(usage)],
 		progress: [
 			...open,

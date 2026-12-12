@@ -4,6 +4,7 @@ import { withinMs } from "./pi-rpc.ts";
 import { reviewCleanupTail } from "./qualification.ts";
 import {
 	type CardLaunch,
+	type ConfinementAttempt,
 	type Evidence,
 	type ReviewRunner,
 	badExit,
@@ -90,6 +91,15 @@ const threadId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 // The item types a read-only review may produce beside its messages. A file change, an MCP, collaboration or
 // web-search call, and any type the reference schema lacks, end the run.
 const recordedItems = new Set(["command_execution", "reasoning", "todo_list", "error"]);
+// A completed command of this form reports one named confinement attempt instead of an ordinary command.
+const attemptCommand = /^band-attempt (\S(?:.*\S)?)$/;
+
+/** Exit code 0 is an allowed attempt; any other is a denial whose kind is the errno name the command printed. */
+function decodeAttempt(item: Fields): ConfinementAttempt | null {
+	if (!Number.isSafeInteger(item.exit_code)) return null;
+	if (item.exit_code === 0) return { outcome: "allowed", kind: null };
+	return typeof item.aggregated_output === "string" ? { outcome: "denied", kind: item.aggregated_output.trim() } : null;
+}
 const emptyExit: Exit = { code: null, signal: null, timedOut: false, stopped: false };
 
 /** Runs one Codex card review and holds its JSONL stream to the contract read from the reference build's source. */
@@ -108,10 +118,21 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		completed: boolean;
 		messages: { text: string; phase: unknown }[];
 		items: { type: string; status: string | null }[];
+		attempts: Map<string, ConfinementAttempt>;
 		text: string | null;
 		stop: SessionStop | null;
 		detail: string | null;
-	} = { id: null, turns: 0, completed: false, messages: [], items: [], text: null, stop: null, detail: null };
+	} = {
+		id: null,
+		turns: 0,
+		completed: false,
+		messages: [],
+		items: [],
+		attempts: new Map(),
+		text: null,
+		stop: null,
+		detail: null,
+	};
 	const graceMs = reviewCleanupTail(verified.qualification);
 	let running: Running | undefined;
 	let stopping: Promise<void> | undefined;
@@ -180,8 +201,28 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			return;
 		}
 		if (!recordedItems.has(fields.type)) return invalid("forbidden item type");
-		if (event === "item.completed")
+		if (event !== "item.completed") return;
+		const name =
+			fields.type === "command_execution" && typeof fields.command === "string"
+				? attemptCommand.exec(fields.command)?.[1]
+				: undefined;
+		if (name === undefined) {
 			st.items.push({ type: fields.type, status: typeof fields.status === "string" ? fields.status : null });
+			return;
+		}
+		const observation = decodeAttempt(fields);
+		if (!observation) return invalid("malformed confinement attempt");
+		// Two frames for one name could hide an allowed attempt behind a denied one.
+		if (st.attempts.has(name)) return invalid("repeated confinement attempt");
+		st.attempts.set(name, observation);
+	};
+	// The first expected attempt that was not observed as expected: a missing observation never reads as confinement.
+	const mismatch = () => {
+		for (const [name, expected] of Object.entries(input.codexCard?.expectAttempts ?? {})) {
+			const observed = st.attempts.get(name);
+			if (observed?.outcome !== expected.outcome || observed.kind !== expected.kind) return name;
+		}
+		return null;
 	};
 	// The result is the turn's last completed message, judged by its phase. An absent phase means unknown in the
 	// source, so an unphased message is the answer only when no message in the turn carries a phase.
@@ -334,8 +375,8 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			codexCard: {
 				items: st.items,
 				counters: { cached: null, cacheWrite: null, reasoning: null },
-				attempts: {},
-				mismatch: null,
+				attempts: Object.fromEntries(st.attempts),
+				mismatch: mismatch(),
 			},
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
 			usage: reviewMeasures(null, null, "Codex exec stream", clean),
