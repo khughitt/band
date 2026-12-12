@@ -87,6 +87,9 @@ type Fields = Record<string, unknown>;
 const object = (value: unknown): Fields | null =>
 	value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Fields) : null;
 const threadId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+// The item types a read-only review may produce beside its messages. A file change, an MCP, collaboration or
+// web-search call, and any type the reference schema lacks, end the run.
+const recordedItems = new Set(["command_execution", "reasoning", "todo_list", "error"]);
 const emptyExit: Exit = { code: null, signal: null, timedOut: false, stopped: false };
 
 /** Runs one Codex card review and holds its JSONL stream to the contract read from the reference build's source. */
@@ -104,10 +107,11 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		turns: number;
 		completed: boolean;
 		messages: { text: string; phase: unknown }[];
+		items: { type: string; status: string | null }[];
 		text: string | null;
 		stop: SessionStop | null;
 		detail: string | null;
-	} = { id: null, turns: 0, completed: false, messages: [], text: null, stop: null, detail: null };
+	} = { id: null, turns: 0, completed: false, messages: [], items: [], text: null, stop: null, detail: null };
 	const graceMs = reviewCleanupTail(verified.qualification);
 	let running: Running | undefined;
 	let stopping: Promise<void> | undefined;
@@ -168,10 +172,16 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 	const invalid = (what: string) => failed(`incompatible Codex stream: ${what}`);
 	const item = (event: string, value: unknown) => {
 		const fields = object(value);
-		if (event === "item.completed" && fields?.type === "agent_message") {
+		if (!fields || typeof fields.type !== "string") return invalid("malformed item");
+		if (fields.type === "agent_message") {
+			if (event !== "item.completed") return;
 			if (typeof fields.text !== "string") return invalid("malformed agent message");
 			st.messages.push({ text: fields.text, phase: fields.phase ?? null });
+			return;
 		}
+		if (!recordedItems.has(fields.type)) return invalid("forbidden item type");
+		if (event === "item.completed")
+			st.items.push({ type: fields.type, status: typeof fields.status === "string" ? fields.status : null });
 	};
 	// The result is the turn's last completed message, judged by its phase. An absent phase means unknown in the
 	// source, so an unphased message is the answer only when no message in the turn carries a phase.
@@ -321,6 +331,12 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			effort: null,
 			acknowledged: null,
 			acceptedOutputBytes,
+			codexCard: {
+				items: st.items,
+				counters: { cached: null, cacheWrite: null, reasoning: null },
+				attempts: {},
+				mismatch: null,
+			},
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
 			usage: reviewMeasures(null, null, "Codex exec stream", clean),
 			text: clean ? st.text : null,

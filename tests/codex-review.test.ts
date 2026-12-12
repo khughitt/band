@@ -572,3 +572,35 @@ describe("Codex review result", () => {
 		expect(result).toMatchObject(incompatible("malformed agent message"));
 	});
 });
+
+describe("Codex review items", () => {
+	it("command_execution, reasoning, todo_list and a non-fatal error item are recorded and the run stays clean", async () => {
+		const { result } = await run("items");
+		expect(result).toMatchObject({ stop: "settled", detail: null, exit: { code: 0 } });
+		expect(parseReview(result.text)).toMatchObject({ ok: true });
+		expect(result.codexCard?.items).toEqual([
+			{ type: "command_execution", status: "completed" },
+			{ type: "command_execution", status: "failed" },
+			{ type: "reasoning", status: null },
+			{ type: "todo_list", status: null },
+			{ type: "error", status: null },
+		]);
+	});
+
+	it("a run without items records none", async () => {
+		const { result } = await run("success");
+		expect(result.codexCard?.items).toEqual([]);
+	});
+
+	it.each([
+		["file_change", "item-file-change", "forbidden item type"],
+		["mcp_tool_call", "item-mcp-tool-call", "forbidden item type"],
+		["collab_tool_call", "item-collab-tool-call", "forbidden item type"],
+		["web_search, on its start alone", "item-web-search", "forbidden item type"],
+		["an unknown item type", "item-unknown", "forbidden item type"],
+		["an item event without an item", "item-malformed", "malformed item"],
+	])("%s is incompatible", async (_case, scenario, what) => {
+		const { result } = await run(scenario);
+		expect(result).toMatchObject(incompatible(what));
+	});
+});

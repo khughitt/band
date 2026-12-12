@@ -63,6 +63,14 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 	});
 	const message = (text: string, phase?: string) =>
 		item("completed", { type: "agent_message", text, ...(phase === undefined ? {} : { phase }) });
+	const command = (text: string, exit_code: number, aggregated_output = "") =>
+		item("completed", {
+			type: "command_execution",
+			command: text,
+			aggregated_output,
+			exit_code,
+			status: exit_code === 0 ? "completed" : "failed",
+		});
 	const fence = String.fromCharCode(96).repeat(3);
 	const verdict = `${fence}band-review\n{"verdict":"pass","findings":[],"unverified":[]}\n${fence}`;
 	const started: Frame = { type: "thread.started", thread_id: thread };
@@ -134,6 +142,36 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 			item("completed", { type: "agent_message", phase: "final_answer" }),
 			completed(usage),
 		],
+		items: [
+			...open,
+			item("started", { type: "command_execution", command: "ls", aggregated_output: "", status: "in_progress" }),
+			command("ls", 0, "files\n"),
+			command("rg missing", 1),
+			item("completed", { type: "reasoning", text: "Checking the diff." }),
+			item("started", { type: "todo_list", items: [{ text: "read", completed: false }] }),
+			item("updated", { type: "todo_list", items: [{ text: "read", completed: true }] }),
+			item("completed", { type: "todo_list", items: [{ text: "read", completed: true }] }),
+			item("completed", { type: "error", message: "command output truncated" }),
+			...close,
+		],
+		"item-file-change": [
+			...open,
+			item("completed", { type: "file_change", changes: [], status: "completed" }),
+			...close,
+		],
+		"item-mcp-tool-call": [
+			...open,
+			item("completed", { type: "mcp_tool_call", server: "docs", tool: "search", status: "completed" }),
+			...close,
+		],
+		"item-collab-tool-call": [
+			...open,
+			item("completed", { type: "collab_tool_call", tool: "spawn_agent", status: "completed" }),
+			...close,
+		],
+		"item-web-search": [...open, item("started", { type: "web_search", query: "band" }), ...close],
+		"item-unknown": [...open, item("completed", { type: "image_view", path: "figure.png" }), ...close],
+		"item-malformed": [...open, { type: "item.completed" }, ...close],
 		unphased: [...open, message(verdict), completed(usage)],
 		progress: [
 			...open,
