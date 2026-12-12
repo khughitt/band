@@ -41,6 +41,15 @@ export {
 export { prepareReviewSnapshot, requireSealedReviewSnapshot, type Snapshot, type Packet } from "./review-snapshot.ts";
 export { claudeReviewArgv, startClaudeReview } from "./claude-review.ts";
 export {
+	codexFixtureModel,
+	codexLoggedInLine,
+	codexOverlay,
+	codexOverlayFile,
+	codexOverlayName,
+	codexReference,
+	codexReviewArgv,
+} from "./codex-review.ts";
+export {
 	badExit,
 	reviewMeasures,
 	reviewWallRemaining,
@@ -65,6 +74,7 @@ export {
 	inspectReviewFile,
 	parseClaudeAuthObservation,
 	readClaudeRecipe,
+	readCodexRecipe,
 	readReviewPin,
 	reviewFundingStamp,
 	reviewRouteStamp,

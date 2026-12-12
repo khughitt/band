@@ -142,7 +142,18 @@ const claudeRecipe = shape({
 	xdgStateHome: abs,
 	xdgCacheHome: abs,
 });
-export type Recipe = ReturnType<typeof piRecipe> | ReturnType<typeof claudeRecipe>;
+const codexRecipe = shape({
+	...baseRecipe,
+	harness: literal("codex"),
+	payload: (value, field) => (Array.isArray(value) && value.length === 0 ? [] : invalid(field)),
+	home: abs,
+	codexHome: abs,
+	xdgConfigHome: abs,
+	xdgStateHome: abs,
+	xdgCacheHome: abs,
+	config: pin,
+});
+export type Recipe = ReturnType<typeof piRecipe> | ReturnType<typeof claudeRecipe> | ReturnType<typeof codexRecipe>;
 
 const boolean = literal(false, true);
 const facts = shape({
@@ -349,6 +360,8 @@ function requireBuildEvidence(file: string, qualification: Qualification, sideca
 }
 
 function stageInstall(recipe: Recipe, directory: string, sidecar: Pin | undefined): Recipe {
+	if (recipe.harness === "codex")
+		return bad("review-runtime-mismatch", "a Codex recipe is not staged by the review install");
 	const path = join(directory, "runtime");
 	const header = pinned(recipe.executable, "runtime executable", { copy: { path, mode: 0o500 } });
 	if (!header.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46])))
@@ -543,6 +556,10 @@ export const productionReviewVerification: VerifyDeps = {
 
 export function readClaudeRecipe(pin: Pin): Extract<Recipe, { harness: "claude-code" }> {
 	return claudeRecipe(json(pinned(pin, "recipe"), "recipe"), "recipe");
+}
+
+export function readCodexRecipe(pin: Pin): Extract<Recipe, { harness: "codex" }> {
+	return codexRecipe(json(pinned(pin, "recipe"), "recipe"), "recipe");
 }
 
 export function verifyClaudeBuildEvidence(ref: Pin, recipe: Extract<Recipe, { harness: "claude-code" }>): void {
