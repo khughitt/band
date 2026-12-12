@@ -392,6 +392,52 @@ describe("Codex card harness and schema 3", () => {
 		expect(() => openCard(card.path, card.digest)).toThrow();
 	});
 
+	it.each(["AGENTS.md", join(".codex", "config.toml"), join(".codex", "hooks.json")] as const)(
+		"refuses a deleted, modified, or unsealed ambient-context sentinel (%s)",
+		async (relPath) => {
+			// Deleted
+			const deleted = await prepareCodex();
+			unlinkSync(join(deleted.root, relPath));
+			expect(() => openCard(deleted.path, deleted.digest)).toThrow();
+
+			// Modified (even when re-sealed 0o400)
+			const modified = await prepareCodex();
+			const modifiedFile = join(modified.root, relPath);
+			chmodSync(modifiedFile, 0o600);
+			writeFileSync(modifiedFile, "TAMPERED_AMBIENT_SENTINEL\n");
+			chmodSync(modifiedFile, 0o400);
+			expect(() => openCard(modified.path, modified.digest)).toThrow();
+
+			// Chmod-unsealed (writable 0o600 with original bytes)
+			const unsealed = await prepareCodex();
+			chmodSync(join(unsealed.root, relPath), 0o600);
+			expect(() => openCard(unsealed.path, unsealed.digest)).toThrow();
+		},
+	);
+
+	it("uses a harness-neutral error message on a Codex recipe version or platform mismatch", async () => {
+		for (const patch of [{ version: "wrong-version" }, { platform: "wrong/arch" }]) {
+			const card = await prepareCodex();
+			const recipeRaw = JSON.parse(readFileSync(card.data.recipe.path, "utf8"));
+			const nextRecipe = JSON.stringify({ ...recipeRaw, ...patch });
+			chmodSync(card.data.recipe.path, 0o600);
+			writeFileSync(card.data.recipe.path, nextRecipe);
+			chmodSync(card.data.recipe.path, 0o400);
+			const digest = rewriteCard(card.path, {
+				...card.data,
+				recipe: { path: card.data.recipe.path, sha256: sha(nextRecipe) },
+			});
+			let message = "";
+			try {
+				openCard(card.path, digest);
+			} catch (error) {
+				message = (error as Error).message;
+			}
+			expect(message).toMatch(/fixture recipe does not match the offline card layout/);
+			expect(message).not.toMatch(/Claude/);
+		}
+	});
+
 	it("refuses a misdirected escape symlink", async () => {
 		const card = await prepareCodex();
 		const escapeLink = join(card.data.slots["manual-baseline"].output, "escape");

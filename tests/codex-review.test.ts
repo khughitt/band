@@ -572,6 +572,63 @@ describe("Codex review result", () => {
 		const { result } = await run("message-without-text");
 		expect(result).toMatchObject(incompatible("malformed agent message"));
 	});
+
+	it.each([
+		["a non-standard string phase", "bogus_phase"],
+		["a non-string phase", 42],
+	])("an earlier agent_message with %s followed by final_answer is incompatible", async (_label, phase) => {
+		const f = setup("success");
+		const id = randomUUID();
+		const frames = [
+			{ type: "thread.started", thread_id: id },
+			{ type: "turn.started" },
+			{ type: "item.completed", item: { id: "item_0", type: "agent_message", text: "progress", phase } },
+			{ type: "item.completed", item: { id: "item_1", type: "agent_message", text: verdict, phase: "final_answer" } },
+			{ type: "turn.completed", usage: { input_tokens: 11, output_tokens: 7 } },
+		];
+		const script = `
+			for await (const _ of process.stdin) {}
+			for (const line of JSON.parse(process.argv[1])) process.stdout.write(line + "\\n");
+		`;
+		const spawner: Spawner = (spec) => {
+			const child = spawn(
+				process.execPath,
+				["-e", script, JSON.stringify(frames.map((frame) => JSON.stringify(frame)))],
+				{
+					cwd: spec.cwd,
+					env: { PATH: "/usr/bin:/bin", LANG: "C.UTF-8" },
+					stdio: ["pipe", "pipe", "pipe"],
+				},
+			);
+			children.push(child);
+			let stopped = false;
+			const exit = new Promise<Pick<Exit, "code" | "signal">>((resolve) =>
+				child.once("exit", (code, signal) => resolve({ code, signal })),
+			);
+			const stop = async () => {
+				if (child.exitCode === null && child.signalCode === null) {
+					stopped = true;
+					child.kill("SIGKILL");
+				}
+				await exit;
+			};
+			return {
+				unit: spec.unit,
+				child,
+				stop,
+				done: exit.then((fields) => ({ ...fields, timedOut: false, stopped })),
+			};
+		};
+		try {
+			const started = await startCodexReview({ ...f.input, spawner }, f.onProgress);
+			if (!started.ok) throw new Error(started.detail);
+			const result = await started.value.done;
+			expect(result).toMatchObject(incompatible("invalid agent message phase"));
+			expect(result.text).toBeNull();
+		} finally {
+			f.attempt.lock.release();
+		}
+	});
 });
 
 describe("Codex review items", () => {
@@ -773,5 +830,23 @@ describe("Codex review cancellation", () => {
 		} finally {
 			f.attempt.lock.release();
 		}
+	});
+
+	it("clean cancellation and clean wall-clock stops leave evidence.detail null", async () => {
+		const cancelled = await cancel("cancel");
+		expect(cancelled.result).toMatchObject({ stop: "cancelled", detail: null, text: null, acknowledged: true });
+
+		const cancelledBeforeId = await run("lost-ack", {}, async ({ slot, controller, stop }) => {
+			await ready(slot);
+			controller.abort();
+			await stop();
+		});
+		expect(cancelledBeforeId.result).toMatchObject({ stop: "cancelled", detail: null, sessionId: null, text: null });
+
+		const wallStop = await run("lost-ack", { wallMs: 300 });
+		expect(wallStop.result).toMatchObject({ stop: "limit:wall", detail: null, sessionId: null, text: null });
+
+		const backendWallStop = await run("lost-ack", { backendWallMs: 300 });
+		expect(backendWallStop.result).toMatchObject({ stop: "limit:wall", detail: null, sessionId: null, text: null });
 	});
 });

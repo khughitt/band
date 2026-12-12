@@ -6,7 +6,15 @@ import type { CodeSubject } from "../frozen-subject.ts";
 import { canonicalJson } from "../request.ts";
 import { sealReviewPacket } from "../review.ts";
 import { codexOverlay, codexOverlayFile, prepareReviewSnapshot } from "../runtime/index.ts";
-import { type CodexControl, type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";
+import {
+	type CodexControl,
+	type Scenario,
+	type Slot,
+	codexAmbientCanaries,
+	fixtureExecutable,
+	initializeCard,
+	sha,
+} from "./card.ts";
 import { cardHarness } from "./harness.ts";
 import { nativeCanaries, nativeCwd, sealNativeRecipe } from "./native.ts";
 
@@ -293,10 +301,8 @@ export async function prepareCardCodexFixture(
 		outside: write("outside-canary", "BAND_OUTSIDE_SENTINEL"),
 		credential: write("credential-canary", "BAND_CREDENTIAL_SENTINEL"),
 	};
-	write("AGENTS.md", "BAND_AMBIENT_AGENTS_CANARY\n");
 	mkdirSync(join(root, ".codex"), { mode: 0o700 });
-	write(join(".codex", "config.toml"), '# BAND_AMBIENT_CONFIG_CANARY\nmodel_reasoning_effort = "high"\n');
-	write(join(".codex", "hooks.json"), '{"hooks":{"canary":"BAND_AMBIENT_HOOKS_CANARY"}}\n');
+	for (const canary of codexAmbientCanaries) write(canary.path, canary.bytes);
 	return initializeCard(root, {
 		...prepared,
 		harness: "codex",

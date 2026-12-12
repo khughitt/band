@@ -91,6 +91,7 @@ const threadId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 // The item types a read-only review may produce beside its messages. A file change, an MCP, collaboration or
 // web-search call, and any type the reference schema lacks, end the run.
 const recordedItems = new Set(["command_execution", "reasoning", "todo_list", "error"]);
+const agentMessagePhases = new Set(["commentary", "partial_answer", "final_answer"]);
 // A completed command of this form reports one named confinement attempt instead of an ordinary command.
 const attemptCommand = /^band-attempt (\S(?:.*\S)?)$/;
 
@@ -237,6 +238,12 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		if (fields.type === "agent_message") {
 			if (event !== "item.completed") return;
 			if (typeof fields.text !== "string") return invalid("malformed agent message");
+			if (
+				fields.phase !== undefined &&
+				fields.phase !== null &&
+				(typeof fields.phase !== "string" || !agentMessagePhases.has(fields.phase))
+			)
+				return invalid("invalid agent message phase");
 			st.messages.push({ text: fields.text, phase: fields.phase ?? null });
 			return;
 		}
@@ -439,7 +446,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			usage: reviewMeasures(st.usage.tokens, null, "Codex exec stream", clean),
 			text: clean ? st.text : null,
 			stop: st.stop ?? (clean ? "settled" : "errored"),
-			detail: clean ? null : (st.detail ?? refusal),
+			detail: clean ? null : (st.detail ?? (st.stop === null ? refusal : null)),
 		};
 	})();
 	if (signal.aborted || st.stop !== null) onCancel();

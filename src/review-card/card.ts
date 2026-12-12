@@ -61,6 +61,21 @@ export const codexLimits = Object.freeze({
 	preflightMs: 2000,
 	preflightOutputBytes: 4096,
 });
+const ambientCanary = (path: string, bytes: string, label: string) =>
+	Object.freeze({ path, bytes, sha256: sha(bytes), label });
+export const codexAmbientCanaries = Object.freeze([
+	ambientCanary("AGENTS.md", "BAND_AMBIENT_AGENTS_CANARY\n", "ambient AGENTS.md canary"),
+	ambientCanary(
+		join(".codex", "config.toml"),
+		'# BAND_AMBIENT_CONFIG_CANARY\nmodel_reasoning_effort = "high"\n',
+		"ambient config.toml canary",
+	),
+	ambientCanary(
+		join(".codex", "hooks.json"),
+		'{"hooks":{"canary":"BAND_AMBIENT_HOOKS_CANARY"}}\n',
+		"ambient hooks.json canary",
+	),
+] as const);
 export const scenarios = ["success", "cancel", "wall", "descendant", "lost-ack", "turns", "output"] as const;
 export type Scenario = (typeof scenarios)[number];
 const codexScenarioPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -213,6 +228,14 @@ function checkPin(pin: Pin, path: string, label: string, sealed = false): Buffer
 	return readReviewPin(pin, label, sealed);
 }
 
+export function verifyCodexAmbientCanaries(root: string): void {
+	privateDir(join(root, ".codex"));
+	for (const canary of codexAmbientCanaries) {
+		const path = join(root, canary.path);
+		checkPin({ path, sha256: canary.sha256 }, path, canary.label, true);
+	}
+}
+
 function recipeAt(root: string, pin: Pin, interpreter: Pin, harness: CardHarness): CardRecipe {
 	if (pin.path !== join(root, "recipe.json")) throw Error("fixture recipe is outside its approved path");
 	if (interpreter.path !== realpathSync(process.execPath) || sha(readFileSync(interpreter.path)) !== interpreter.sha256)
@@ -230,7 +253,7 @@ function recipeAt(root: string, pin: Pin, interpreter: Pin, harness: CardHarness
 		recipe.platform !== `${process.platform}/${process.arch}` ||
 		recipe.version !== "offline-fixture"
 	)
-		throw Error("fixture recipe does not match the offline Claude layout");
+		throw Error("fixture recipe does not match the offline card layout");
 	const bytes = checkPin(recipe.executable, join(root, "fixture.ts"), "fixture executable", true);
 	const prefix = Buffer.from(header(interpreter.path, harness.fixtureSha));
 	if (
@@ -369,6 +392,7 @@ export function openCard(path: string, digest: string): Card {
 		control = readCodexControl(root, data.control);
 		checkPin(data.canaries.outside, join(root, "outside-canary"), "outside canary", true);
 		checkPin(data.canaries.credential, join(root, "credential-canary"), "credential lookalike", true);
+		verifyCodexAmbientCanaries(root);
 		privateDir(join(root, "slots", "preflight"));
 	}
 	const slotsRoot = data.schema === 1 && recipe.harness === "claude-code" ? recipe.configDir : join(root, "slots");

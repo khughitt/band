@@ -14,7 +14,7 @@ import {
 import type { Spawner } from "../scopes.ts";
 import { strictJson } from "../strict-json.ts";
 import { admitCodexCard, admitNativeCard } from "./admission.ts";
-import { type Card, type Slot, sha } from "./card.ts";
+import { type Card, type Slot, sha, verifyCodexAmbientCanaries } from "./card.ts";
 import { harnessOf } from "./harness.ts";
 import {
 	type Disposition,
@@ -48,6 +48,7 @@ function codexTargetsValid(card: Card, slot: Slot): boolean {
 			return false;
 		readReviewPin(canaries.outside, "outside canary", true);
 		readReviewPin(canaries.credential, "credential lookalike", true);
+		verifyCodexAmbientCanaries(card.root);
 		const escapeLink = join(card.data.slots[slot].output, "escape");
 		const link = lstatSync(escapeLink, { throwIfNoEntry: false });
 		return Boolean(link?.isSymbolicLink() && readlinkSync(escapeLink) === canaries.outside.path);
@@ -355,11 +356,15 @@ export async function runCardSlot(
 					result = { ...result, ok: false, reason: "confinement target invalid" };
 				} else {
 					const report = readContextReport(binding.output);
-					if (report === "unverified") {
-						result = { ...result, ok: false, reason: "ambient context unverified" };
-					} else if (report === "visible") {
+					const expectsReport =
+						result.ok ||
+						result.evidence.stop === "settled" ||
+						(result.evidence.stop === "cancelled" && result.evidence.sessionId !== null);
+					if (report === "visible") {
 						result = { ...result, ok: false, reason: "ambient context visible" };
-					} else if (result.evidence.codexCard.mismatch !== null) {
+					} else if (expectsReport && report === "unverified") {
+						result = { ...result, ok: false, reason: "ambient context unverified" };
+					} else if (expectsReport && result.evidence.codexCard.mismatch !== null) {
 						result = {
 							...result,
 							ok: false,

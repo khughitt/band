@@ -4,7 +4,7 @@ import { existsSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeF
 import { type AddressInfo, createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EventLog } from "../src/events.ts";
 import {
 	type Card,
@@ -342,6 +342,145 @@ describe.runIf(hostEnabled)("Codex review card host namespace, confinement and a
 			});
 		},
 	);
+
+	it.each(["AGENTS.md", join(".codex", "config.toml"), join(".codex", "hooks.json")] as const)(
+		"ends the slot confinement target invalid when ambient-context sentinel %s is removed after admission",
+		async (sentinel) => {
+			const card = await prepareCodex();
+			const base = hostBackend(card);
+			const removingBackend: CardBackend = Object.assign(
+				(spec: Parameters<CardBackend>[0], gate: Parameters<CardBackend>[1]) => {
+					if (gate.slot !== "preflight") unlinkSync(join(card.root, sentinel));
+					return base(spec, gate);
+				},
+				{ confined: base.confined },
+			);
+
+			await withLoopbackListener(card, async () => {
+				const result = await runCardSlot(card, "manual-baseline", new AbortController().signal, removingBackend);
+				expect(result).toMatchObject({
+					slot: "manual-baseline",
+					ok: false,
+					reason: "confinement target invalid",
+					consumed: ["manual-baseline"],
+					active: null,
+					cleanup: { verified: true },
+				});
+			});
+		},
+	);
+
+	it("ends the slot confinement target invalid when ambient-context sentinels are deleted after admission even with bindCardRoot", async () => {
+		const card = await prepareCodex();
+		const base = hostBackend(card, { bindCardRoot: true });
+		const removingBackend: CardBackend = Object.assign(
+			(spec: Parameters<CardBackend>[0], gate: Parameters<CardBackend>[1]) => {
+				if (gate.slot !== "preflight") {
+					unlinkSync(join(card.root, "AGENTS.md"));
+					unlinkSync(join(card.root, ".codex", "config.toml"));
+					unlinkSync(join(card.root, ".codex", "hooks.json"));
+				}
+				return base(spec, gate);
+			},
+			{ confined: base.confined },
+		);
+
+		await withLoopbackListener(card, async () => {
+			const result = await runCardSlot(card, "manual-baseline", new AbortController().signal, removingBackend);
+			expect(result).toMatchObject({
+				slot: "manual-baseline",
+				ok: false,
+				reason: "confinement target invalid",
+				consumed: ["manual-baseline"],
+				active: null,
+				cleanup: { verified: true },
+			});
+			// The child saw an empty context report because the sentinels were deleted; the host check still rejects it.
+			expect(readContextReportFile(card, "manual-baseline")).toEqual({ files: [] });
+		});
+	});
+
+	it("preserves no native thread identity on exit-before-id under hostCardBackend rather than ambient context unverified", async () => {
+		const card = await prepareCodex({ "manual-baseline": "exit-before-id", "band-completion": "exit-before-id" });
+		const backend = hostBackend(card);
+
+		await withLoopbackListener(card, async () => {
+			const manual = await runCardSlot(card, "manual-baseline", new AbortController().signal, backend);
+			expect(manual).toMatchObject({
+				slot: "manual-baseline",
+				ok: false,
+				reason: "no native thread identity",
+				consumed: ["manual-baseline"],
+				active: null,
+				cleanup: { verified: true },
+				evidence: { stop: "errored", sessionId: null, detail: "no native thread identity" },
+			});
+
+			const routed = await runCardSlot(card, "band-completion", new AbortController().signal, backend);
+			expect(routed).toMatchObject({
+				slot: "band-completion",
+				ok: false,
+				consumed: ["manual-baseline", "band-completion"],
+				active: null,
+				cleanup: { verified: true },
+				evidence: { stop: "errored", sessionId: null, detail: "no native thread identity" },
+			});
+			expect(routed.reason).toContain("no native thread identity");
+			expect(routed.reason).not.toBe("ambient context unverified");
+		});
+	});
+
+	it("preserves the non-settlement failure reason on beforeRelease expiry under hostCardBackend", async () => {
+		const clock = Date.now();
+		const control = validControl(
+			{
+				validFrom: new Date(clock - 60_000).toISOString(),
+				validUntil: new Date(clock + 500).toISOString(),
+			},
+			clock,
+		);
+		const card = await prepareCodex(undefined, control);
+		const fakeTime = vi.spyOn(Date, "now").mockReturnValue(clock);
+		try {
+			const base = hostBackend(card);
+			const expiringBackend: CardBackend = Object.assign(
+				(spec: Parameters<CardBackend>[0], gate: Parameters<CardBackend>[1]) => {
+					if (gate.slot === "preflight") return base(spec, gate);
+					return base(spec, {
+						...gate,
+						beforeRelease() {
+							fakeTime.mockReturnValue(clock + 500);
+							gate.beforeRelease?.();
+						},
+					});
+				},
+				{ confined: base.confined },
+			);
+
+			await withLoopbackListener(card, async () => {
+				const result = await runCardSlot(card, "band-completion", new AbortController().signal, expiringBackend);
+				expect(result).toMatchObject({
+					slot: "band-completion",
+					ok: false,
+					consumed: ["band-completion"],
+					active: null,
+					cleanup: { verified: true },
+					evidence: {
+						stop: "errored",
+						sessionId: null,
+						exit: { error: "codex control expired before release" },
+					},
+				});
+				expect(existsSync(join(card.data.slots["band-completion"].output, "stdin"))).toBe(false);
+				expect(result.reason).not.toBe("ambient context unverified");
+				expect(result.reason).toMatch(/review stopped: errored/);
+				const ended = attemptEvents(card, "band-completion").find((event) => event.type === "offline-review-ended");
+				expect(ended?.reason).toBe(result.reason);
+			});
+		} finally {
+			fakeTime.mockRestore();
+		}
+	});
 
 	it("ends the slot confinement target invalid when the escape symlink is retargeted after admission", async () => {
 		const card = await prepareCodex();
