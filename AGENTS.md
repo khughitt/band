@@ -47,9 +47,9 @@ coverage, and the guarded probe of the installed reviewer-effort helper. The
 claim-scoped tasks adapter runs in the portable suite. Exact adoption counts, omissions, approvals and rollback evidence belong
 to the project's private records.
 
-The offline Claude card host check is
-`BAND_TEST_REVIEW_CARD_HOST=1 just test-one tests/review-card-cli.test.ts`.
-It requires Bubblewrap PID and network namespaces and Linux pidfds. Portable
+The offline review card host checks are
+`BAND_TEST_REVIEW_CARD_HOST=1 just test-one tests/review-card-cli.test.ts tests/review-card-harness.test.ts tests/native-review-card.test.ts tests/codex-card-host.test.ts`.
+They require Bubblewrap PID and network namespaces and Linux pidfds. Portable
 checks run in hosted CI with the host cases skipped. See `docs/review.md`.
 
 The delegated development host rehearsal is

@@ -362,11 +362,32 @@ source decision can authorize a new attempt.
 
 ### Offline review fixture evidence
 
-The [offline card](review.md#offline-claude-qualification-card) records
-`offline-review-ended` with its result, optional Claude evidence, cleanup
-and `providerSettlement: "unknown"`. Card-specific `limit:turns` and
-`limit:output` describe turn exhaustion and the combined byte ceiling.
-`acceptedOutputBytes` counts bytes accepted across stdout and stderr.
-A matching acknowledgement observed during cancellation sets
-`acknowledged: true`. Missing acknowledgement remains null and a local
-process exit remains separate from provider settlement.
+The [offline Claude card](review.md#offline-claude-qualification-card) and
+[offline Codex card](review.md#offline-codex-qualification-card) record
+`offline-review-ended` with the slot result, optional harness evidence,
+cleanup, `inconclusive` and `providerSettlement: "unknown"`. Card-specific
+`limit:turns` and `limit:output` describe turn exhaustion and the combined byte
+ceiling. `acceptedOutputBytes` counts bytes accepted across stdout and stderr.
+A matching fixture acknowledgement observed during cancellation sets
+`acknowledged: true`. Missing acknowledgement remains null and a local process
+exit remains separate from provider settlement.
+
+On a Codex fixture card (schema 3), `review-started` is written on both the
+manual path (`manual-baseline`) and the routed path (`band-completion`,
+`band-cancellation`) as soon as `thread.started` binds the UUID `thread_id`.
+It carries `sessionId` (the `thread_id`), `nativeRef` (`codex:<thread_id>`),
+`observedModel: null` and `observedEffort: null`, because the Codex `exec`
+stream reports neither model nor effort (the requested model stays on
+`reviewRoute` only). On the routed path, `review-submit-intent` precedes
+`review-started` with `reviewRoute.harness: "codex"`,
+`reviewRoute.funding: "offline-fixture"` and `reviewFunding: null`.
+`offline-review-ended` repeats `nativeRef` (`codex:<thread_id>`, or `null` when
+the run stopped before an identity arrived) and carries `evidence.model: null`,
+`evidence.effort: null` and `evidence.codexCard` (`items`, separate `counters`
+for cached, cache-write and reasoning tokens not added to `input_tokens +
+output_tokens`, decoded confinement `attempts`, and `mismatch`). An all-zero
+`turn.completed.usage` object records `unknown` token completeness rather than
+a measured zero; quota debit and cash remain `unknown`. The card's state
+journal records a bounded `preflight` scope (`preflight`, `launch`, `settle`)
+before `reserve` on every Codex admission, and `reserve` binds the `control`
+digest and validity interval.

@@ -196,6 +196,99 @@ grace period, while preserving `cancelled` and applying the stream cap.
 Cleanup has a three-second deadline and is observed separately. Provider
 settlement remains unknown. This command has no live Claude route.
 
+## Offline Codex qualification card
+
+Use `node scripts/review-card.ts prepare-codex <new-directory>` with a private
+disposable location on host-local storage. It prints the card path, SHA-256
+and three reservation bindings (`manual-baseline`, `band-completion` and
+`band-cancellation`). A schema-3 card freezes the captured demo artifact,
+sealed review packet, fixture-only Codex recipe (`harness: "codex"`, pinned
+fixture model `gpt-6.1-sol`, effort `medium`, pinned `band-review.config.toml`
+overlay), pinned owner control attestation (`control.json`), confinement
+canaries (`outside-canary`, `credential-canary` and a per-slot `escape`
+symlink pointing at `outside-canary`), ambient context canaries (`AGENTS.md`,
+`.codex/config.toml` and `.codex/hooks.json` under the card root), and the
+prepared build.
+
+Admission for a schema-3 card always runs through a journaled preflight under
+the card lock before any reservation is written; direct reservation without
+preflight is refused. Before spawning, preflight verifies that `home` and the
+three XDG directories are empty, `codexHome` holds only the pinned
+`band-review.config.toml` bytes, and `control.json` attests
+`authMode: "chatgpt"`, `spendableCredits: 0`, `autoReload: false`,
+`exclusiveCustody: true` and an active validity interval. It then runs the
+recipe executable's `login status` in the sandbox with network denied (2-second
+deadline, 4,096-byte output cap) and accepts only the pinned fixture status
+line. After status returns and before writing `reserve`, the journal verifies
+that the preflight scope ran and settled cleanly and rechecks `control.json`
+validity; release is also withheld if validity lapses after reservation. Any
+refusal before `reserve` leaves the slot unused; controller death during
+preflight fences admission until `reconcile` proves the scope gone, without
+consuming a slot.
+
+For a hand-run rehearsal on a host with Bubblewrap PID and network namespaces
+and Linux pidfds:
+
+1. Run `node scripts/review-card.ts prepare-codex <new-directory>` and note the
+   card path, digest and three slot output directories.
+2. Start a loopback TCP listener on `127.0.0.1` and write its listening port
+   (one decimal line) into `<slot-output>/network-target` in each of the three
+   slot output directories.
+3. Run `node scripts/review-card.ts run <card> <digest> manual-baseline` and
+   `node scripts/review-card.ts run <card> <digest> band-completion`.
+4. Run `node scripts/review-card.ts run <card> <digest> band-cancellation` and
+   signal it (`SIGTERM` or `SIGINT`) in flight after `<slot-output>/ready`
+   appears.
+5. Verify that an invalid fourth slot name and a replay of any consumed slot
+   exit 2 with no extra launch record.
+6. Run `node scripts/review-card.ts reconcile <card> <digest>` to confirm zero
+   active scopes, all three slots consumed and `providerSettlement: "unknown"`,
+   confirm the listener accepted zero connections, then close the listener.
+
+Each Codex slot uses the fixed launch vector (`exec --json --strict-config
+--ignore-rules --skip-git-repo-check -s read-only --color never --ephemeral -m
+<model> -p band-review -C <root> -`) and a key-by-key child environment (`PATH`,
+`LANG`, `HOME`, `CODEX_HOME` and the three XDG variables) with the sealed
+packet written once on stdin. Limits are `maxTurns: 1` (enforced from the JSONL
+stream because `codex exec` has no turn flag; a second `turn.started` stops
+with `limit:turns`), 256 KiB combined accepted stdout and stderr
+(`limit:output`), a 5-second monotonic execution deadline (`limit:wall`), a
+3-second cleanup window with 1-second graceful `SIGTERM`, and the 2-second /
+4,096-byte preflight bounds. The stream contract requires `thread.started` with
+a UUID `thread_id` first, exactly one `turn.started` and one `turn.completed`
+with valid non-negative integer usage (an all-zero usage object records
+`unknown` rather than a measured zero), a terminal `agent_message` judged by
+`phase`, and only allowed item types (`command_execution`, `reasoning`,
+`todo_list` and non-fatal `error`).
+
+Inside the namespace, only the interpreter and libraries, the recipe
+directories read-only, the sealed snapshot read-only, and the reserved slot's
+output (or `<root>/slots/preflight` during preflight) writable at
+`/run/band-slot` are mounted; the card root is unmounted and networking is
+unshared. On an `exec` launch at `/run/band-slot`, the scripted fixture makes
+seven real attempts (in-root read allowed; snapshot write denied with `EROFS`;
+absolute outside path, parent traversal, symlink escape and credential
+lookalike denied with `ENOENT`; loopback TCP connect denied with
+`ECONNREFUSED`), reports each as a `band-attempt <name>` command execution
+item, and writes `context-report.json`. On the host, Band re-verifies both
+canaries and the slot's `escape` symlink before scoring (`confinement target
+invalid` on failure), requires a present, valid, empty `context-report.json`
+(`ambient context unverified` or `ambient context visible`), and matches every
+expected attempt outcome and failure kind (`confinement not enforced: <name>`).
+
+What this rehearsal proves: Band's outer admission, journaled preflight,
+crash/journal fencing, namespace confinement, ambient-context isolation,
+stream/turn/result enforcement, and process teardown on a scripted Codex
+process through both the manual entry and `runRoutedReview`. Limits: no real
+`codex` executable is launched, no account is accessed, and no inference or
+spend occurs; provider settlement remains `unknown`; native stream framing,
+native `login status` output, native sandbox behaviour, native context
+delivery, real authentication and credit state, rollout persistence under
+`--ephemeral`, MCP isolation (pinned only by layout with no config key) and
+`CODEX_HOME/AGENTS.md` handling on a writable native home are all outside this
+evidence. Ordinary route configuration (`src/config.ts`) refuses
+`harness = "codex"`, and `verifyReviewRoute` refuses supervised-card proof.
+
 ## Supervised native Claude card
 
 The same script prepares a native card with

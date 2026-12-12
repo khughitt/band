@@ -16,8 +16,10 @@ import { describe, expect, it } from "vitest";
 import { loadKind, loadPolicy } from "../src/config.ts";
 import { computeGrant } from "../src/grant.ts";
 import { canonicalJson } from "../src/request.ts";
+import { prepareCardCodexFixture } from "../src/review-card/index.ts";
 import type { Observation, VerifyDeps } from "../src/runtime/index.ts";
 import { verifyReviewRoute } from "../src/runtime/index.ts";
+import { artifactContents } from "./fixtures/review-card/artifact.ts";
 import { validDefinition, writeProviderRef } from "./helpers/provider.ts";
 import {
 	accountBinding,
@@ -27,6 +29,7 @@ import {
 	sha,
 	writeBuildEvidence,
 } from "./helpers/review-route.ts";
+import { tmpDir } from "./helpers/tmp.ts";
 
 const capture =
 	(auth: object = authStatus): VerifyDeps["capture"] =>
@@ -338,6 +341,38 @@ describe("pinned review qualification", () => {
 		f.qualification.funding.controlRef = sha(card);
 		writeFileSync(join(f.controls, `${f.qualification.funding.controlRef}.json`), card);
 		expect(await verify()).toMatchObject({ ok: false, check: "included-funding-unverified" });
+	});
+	it("refuses supervised-card proof naming a schema-3 Codex card digest at ordinary admission", async () => {
+		const repo = realpathSync(new URL("..", import.meta.url).pathname);
+		const codexFixture = readFileSync(new URL("fixtures/review-card/codex.ts", import.meta.url));
+		const now = Date.now();
+		const schema3 = await prepareCardCodexFixture(
+			join(realpathSync(tmpDir()), "codex-card"),
+			repo,
+			codexFixture,
+			artifactContents,
+			{
+				schema: 1,
+				authMode: "chatgpt",
+				spendableCredits: 0,
+				autoReload: false,
+				exclusiveCustody: true,
+				accountBinding,
+				validFrom: new Date(now - 60_000).toISOString(),
+				validUntil: new Date(now + 60_000).toISOString(),
+			},
+		);
+		expect(schema3.data.schema).toBe(3);
+		const { f, verify } = input();
+		const card = JSON.stringify({ mode: "card", accountBinding, cardDigest: schema3.digest });
+		f.qualification.funding.controlKind = "supervised-card";
+		f.qualification.funding.controlRef = sha(card);
+		writeFileSync(join(f.controls, `${f.qualification.funding.controlRef}.json`), card);
+		expect(await verify()).toMatchObject({
+			ok: false,
+			check: "included-funding-unverified",
+			detail: expect.stringContaining("supervised cards cannot authorize ordinary dispatch"),
+		});
 	});
 	it("requires provider evidence to match this account and cover pending work and the deadline", async () => {
 		const { f, deps, verify } = input();

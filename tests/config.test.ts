@@ -549,6 +549,15 @@ ${extra}`;
 	])("refuses %s", (_case, text) => {
 		expect(() => load(text)).toThrow(/review_routes|toml/);
 	});
+	it("refuses harness = codex with its incompatibility error", () => {
+		const codex = entry
+			.replace("native-sonnet", "native-codex")
+			.replace('"claude-code"', '"codex"')
+			.replace('"claude-sonnet-5-5"', '"gpt-6.1-sol"')
+			.replace('"anthropic"', '"openai"');
+		expect(() => load(codex)).toThrow(ConfigError);
+		expect(() => load(codex)).toThrow(/review_routes\.native-codex: incompatible review harness, funding or model/);
+	});
 });
 
 describe("supervised admission configuration", () => {
