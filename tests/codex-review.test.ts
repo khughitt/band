@@ -1,8 +1,17 @@
-import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { createAttempt } from "../src/attempts.ts";
+import { canonicalJson } from "../src/request.ts";
 import {
+	type CardLaunch,
+	type CodexCardEntry,
+	type ConfinementAttempt,
+	type Recipe,
 	codexFixtureModel,
 	codexLoggedInLine,
 	codexOverlay,
@@ -12,7 +21,9 @@ import {
 	codexReviewArgv,
 	readClaudeRecipe,
 	readCodexRecipe,
+	startCodexReview,
 } from "../src/runtime/index.ts";
+import type { Exit, SpawnSpec, Spawner } from "../src/scopes.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
 const digestOf = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -134,5 +145,310 @@ describe("codex recipe", () => {
 
 	it("is refused by the Claude reader", () => {
 		expect(() => readClaudeRecipe(pinRecipe(codexRecipe(tmpDir())))).toThrow(/recipe/);
+	});
+});
+
+const fixture = fileURLToPath(new URL("fixtures/review-card/codex.ts", import.meta.url));
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const children: ChildProcess[] = [];
+afterEach(() => {
+	for (const child of children.splice(0))
+		if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+});
+
+/** Runs the fixture directly on the launch's key-by-key environment plus the slot variable; a stop is TERM, then KILL. */
+function fixtureSpawner(slot: string, graceMs: number) {
+	const seen = { specs: [] as SpawnSpec[], term: 0, kill: 0 };
+	const spawner: Spawner = (spec) => {
+		seen.specs.push(spec);
+		const child = spawn(process.execPath, spec.argv, {
+			cwd: spec.cwd,
+			env: { ...spec.env, BAND_FIXTURE_SLOT: slot },
+			detached: true,
+			stdio: ["pipe", "pipe", "pipe"],
+		});
+		children.push(child);
+		let exited = false;
+		let stopped = false;
+		let stopping: Promise<void> | undefined;
+		const exit = new Promise<Pick<Exit, "code" | "signal">>((resolve) =>
+			child.once("exit", (code, signal) => {
+				exited = true;
+				resolve({ code, signal });
+			}),
+		);
+		const stop = () => {
+			stopping ??= (async () => {
+				if (exited) return;
+				stopped = true;
+				seen.term++;
+				child.kill("SIGTERM");
+				if (await Promise.race([exit.then(() => true), sleep(graceMs, false)])) return;
+				seen.kill++;
+				child.kill("SIGKILL");
+				await exit;
+			})();
+			return stopping;
+		};
+		const done = exit.then(async (fields) => {
+			await stopping;
+			return { ...fields, timedOut: false, stopped };
+		});
+		return { unit: spec.unit, child, done, stop };
+	};
+	return { spawner, seen };
+}
+
+type Options = {
+	wallMs?: number;
+	maxOutputBytes?: number;
+	graceMs?: number;
+	expectAttempts?: Record<string, ConfinementAttempt> | null;
+};
+
+function setup(scenario: string, options: Options = {}) {
+	const directory = realpathSync(tmpDir("band-codex-run-"));
+	const make = (name: string) => {
+		const path = join(directory, name);
+		mkdirSync(path, { mode: 0o700 });
+		return path;
+	};
+	const slot = make("slot");
+	const root = make("review-data");
+	writeFileSync(join(slot, "scenario"), scenario);
+	const recipe: Extract<Recipe, { harness: "codex" }> = {
+		schema: 1,
+		harness: "codex",
+		executable: { path: fixture, sha256: digestOf(readFileSync(fixture)) },
+		payload: [],
+		version: "offline-fixture",
+		platform: `${process.platform}/${process.arch}`,
+		home: make("home"),
+		codexHome: make("codex"),
+		xdgConfigHome: make("xdg-config"),
+		xdgStateHome: make("xdg-state"),
+		xdgCacheHome: make("xdg-cache"),
+		config: { path: join(directory, "codex", codexOverlayFile), sha256: digestOf(codexOverlay("medium")) },
+	};
+	const entry: CodexCardEntry = {
+		harness: "codex",
+		model: codexFixtureModel,
+		family: "openai",
+		funding: "included-only",
+		recipe_file: join(directory, "recipe.json"),
+		recipe_sha256: digestOf("recipe"),
+		qualification_file: join(directory, "card.json"),
+		qualification_sha256: digestOf("card"),
+	};
+	const bytes = Buffer.from("packet Ω ".repeat(2_000));
+	const graceMs = options.graceMs ?? 200;
+	const wallMs = options.wallMs ?? 10_000;
+	const { spawner, seen } = fixtureSpawner(slot, graceMs);
+	const controller = new AbortController();
+	const attempt = createAttempt(tmpDir(), {});
+	const input: CardLaunch = {
+		verified: {
+			selection: { entry, binding: { name: "offline-fixture", digest: digestOf(canonicalJson(entry)) } },
+			recipe,
+			loginValidUntil: null,
+			env: {
+				PATH: "/usr/bin:/bin",
+				LANG: "C.UTF-8",
+				HOME: recipe.home,
+				CODEX_HOME: recipe.codexHome,
+				XDG_CONFIG_HOME: recipe.xdgConfigHome,
+				XDG_STATE_HOME: recipe.xdgStateHome,
+				XDG_CACHE_HOME: recipe.xdgCacheHome,
+			},
+			qualification: { maxPacketBytes: bytes.length, cleanupTailMs: 0 },
+		},
+		grant: { reviewBudget: { tokens: Number.MAX_SAFE_INTEGER, wallSeconds: wallMs / 1000 } },
+		attempt,
+		packet: {
+			bytes,
+			digest: digestOf(bytes),
+			rubricDigest: digestOf("rubric"),
+			profileDigest: null,
+			snapshot: {
+				root,
+				digest: digestOf("index"),
+				manifestPath: join(directory, "review-snapshot.json"),
+				indexText: "index",
+			},
+		},
+		effort: "medium",
+		requestedId: randomUUID(),
+		cwd: root,
+		spawner,
+		signal: controller.signal,
+		deadlineMs: Date.now() + wallMs,
+		deadlineMono: performance.now() + wallMs,
+		cardLimits: { maxTurns: 1, maxOutputBytes: options.maxOutputBytes ?? 256 * 1024, graceMs },
+		codexCard: { expectAttempts: options.expectAttempts ?? null },
+	};
+	const progress: { id: string; model: string | null; effort: string | null }[] = [];
+	const onProgress: Parameters<typeof startCodexReview>[1] = (id, observed) => progress.push({ id, ...observed });
+	const thread = () => readFileSync(join(slot, "thread-id"), "utf8");
+	return { input, slot, seen, controller, attempt, progress, onProgress, thread };
+}
+
+/** Starts the review; `during` runs while it is in flight, and the settled evidence is returned. */
+async function run(
+	scenario: string,
+	options: Options = {},
+	during?: (flight: ReturnType<typeof setup> & { stop: () => Promise<void> }) => Promise<void>,
+) {
+	const f = setup(scenario, options);
+	try {
+		const started = await startCodexReview(f.input, f.onProgress);
+		if (!started.ok) throw new Error(started.detail);
+		await during?.({ ...f, stop: started.value.stop });
+		return { ...f, result: await started.value.done };
+	} finally {
+		f.attempt.lock.release();
+	}
+}
+
+const ready = (slot: string) => expect.poll(() => existsSync(join(slot, "ready")), { timeout: 10_000 }).toBe(true);
+const incompatible = (what: string) => ({
+	stop: "errored",
+	text: null,
+	detail: `incompatible Codex stream: ${what}`,
+});
+
+describe("Codex fixture login status", () => {
+	function status(scenario?: string) {
+		const slot = tmpDir("band-codex-status-");
+		if (scenario !== undefined) writeFileSync(join(slot, "scenario"), scenario);
+		const env = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", HOME: slot, BAND_FIXTURE_SLOT: slot };
+		const ran = spawnSync(process.execPath, [fixture, "login", "status"], { env, encoding: "utf8", timeout: 10_000 });
+		return { ...ran, slot };
+	}
+
+	it("prints the pinned line when the slot names no scenario", () => {
+		const ran = status();
+		expect(ran).toMatchObject({ status: 0, stdout: `${codexLoggedInLine}\n` });
+		expect(JSON.parse(readFileSync(join(ran.slot, "argv.json"), "utf8"))).toEqual(["login", "status"]);
+	});
+
+	it.each([
+		["status-unknown", 0],
+		["status-failed", 1],
+	])("prints another line under %s", (scenario, code) => {
+		const ran = status(scenario);
+		expect(ran.status).toBe(code);
+		expect(ran.stdout).not.toContain(codexLoggedInLine);
+	});
+
+	it("writes past the preflight output cap under status-flood", () => {
+		expect(status("status-flood").stdout.length).toBeGreaterThan(4096);
+	});
+
+	it("prints the pinned line late under status-slow", () => {
+		const before = performance.now();
+		expect(status("status-slow")).toMatchObject({ status: 0, stdout: `${codexLoggedInLine}\n` });
+		expect(performance.now() - before).toBeGreaterThanOrEqual(450);
+	});
+
+	it("waits for a signal under status-hang", async () => {
+		const slot = tmpDir("band-codex-status-");
+		writeFileSync(join(slot, "scenario"), "status-hang");
+		const env = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", HOME: slot, BAND_FIXTURE_SLOT: slot };
+		const child = spawn(process.execPath, [fixture, "login", "status"], { env, stdio: "ignore" });
+		children.push(child);
+		const exit = new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
+		await ready(slot);
+		child.kill("SIGTERM");
+		expect(await exit).toEqual({ code: null, signal: "SIGTERM" });
+	});
+
+	it("refuses an unknown status scenario and an unknown command", () => {
+		expect(status("success-ish").status).not.toBe(0);
+		const slot = tmpDir("band-codex-status-");
+		const env = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8", HOME: slot, BAND_FIXTURE_SLOT: slot };
+		expect(spawnSync(process.execPath, [fixture, "review"], { env, timeout: 5_000 }).status).not.toBe(0);
+	});
+});
+
+describe("Codex review launch and thread identity", () => {
+	it("clean run binds the UUID and calls progress once with null model and effort", async () => {
+		const { result, progress, thread } = await run("success");
+		expect(thread()).toMatch(uuid);
+		expect(result).toMatchObject({ sessionId: thread(), model: null, effort: null, exit: { code: 0 } });
+		expect(progress).toEqual([{ id: thread(), model: null, effort: null }]);
+	});
+
+	it("launches the fixed vector on the key-by-key environment and writes the packet once to stdin", async () => {
+		const { input, slot, seen } = await run("success");
+		const argv = codexReviewArgv(fixture, codexFixtureModel, codexOverlayName, input.cwd);
+		expect(seen.specs).toHaveLength(1);
+		expect(seen.specs[0]).toMatchObject({ argv, cwd: input.cwd, output: "pipe" });
+		expect(seen.specs[0].env).toEqual(input.verified.env);
+		expect(JSON.parse(readFileSync(join(slot, "argv.json"), "utf8"))).toEqual(argv.slice(1));
+		expect(JSON.parse(readFileSync(join(slot, "env.json"), "utf8"))).toEqual({
+			...input.verified.env,
+			BAND_FIXTURE_SLOT: slot,
+		});
+		expect(readFileSync(join(slot, "stdin"))).toEqual(input.packet.bytes);
+	});
+
+	it("refuses a launch that is not a one-turn Codex card launch, before any spawn", async () => {
+		const f = setup("success");
+		try {
+			const claude = claudeRecipe(tmpDir()) as Extract<Recipe, { harness: "claude-code" }>;
+			for (const input of [
+				{ ...f.input, verified: { ...f.input.verified, recipe: claude } },
+				{ ...f.input, cwd: tmpDir() },
+				{ ...f.input, cardLimits: { ...f.input.cardLimits, maxTurns: 2 } },
+			])
+				expect(await startCodexReview(input, f.onProgress)).toMatchObject({
+					ok: false,
+					check: "review-runtime-mismatch",
+				});
+			expect(f.seen.specs).toEqual([]);
+		} finally {
+			f.attempt.lock.release();
+		}
+	});
+
+	it.each([
+		["a first thread.started whose thread_id is not a UUID", "thread-not-uuid", "thread identity is not a UUID", 0],
+		["duplicate thread.started", "duplicate-thread", "second thread.started", 1],
+		["contradictory id", "contradictory-id", "contradictory thread identity", 1],
+		["event before the id", "event-before-id", "event before the thread identity", 0],
+	])("%s is incompatible", async (_case, scenario, what, bound) => {
+		const { result, progress, thread } = await run(scenario);
+		expect(result).toMatchObject(incompatible(what));
+		expect(result.sessionId).toBe(bound ? thread() : null);
+		expect(progress).toHaveLength(bound);
+	});
+
+	it("exit before an id stops errored with no native thread identity", async () => {
+		const { result, progress } = await run("exit-before-id");
+		expect(result).toMatchObject({
+			stop: "errored",
+			detail: "no native thread identity",
+			sessionId: null,
+			text: null,
+			exit: { code: 0 },
+		});
+		expect(progress).toEqual([]);
+	});
+
+	it("cancel before an id stops cancelled with a null session id", async () => {
+		const { result, progress, seen } = await run("lost-ack", {}, async ({ slot, controller, stop }) => {
+			await ready(slot);
+			controller.abort();
+			await stop();
+		});
+		expect(result).toMatchObject({ stop: "cancelled", sessionId: null, text: null, acknowledged: null });
+		expect(progress).toEqual([]);
+		expect(seen.term).toBe(1);
+	});
+
+	it("wall expiry before an id stops limit:wall with a null session id", async () => {
+		const { result, progress } = await run("lost-ack", { wallMs: 300 });
+		expect(result).toMatchObject({ stop: "limit:wall", sessionId: null, text: null });
+		expect(progress).toEqual([]);
 	});
 });

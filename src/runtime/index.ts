@@ -48,13 +48,17 @@ export {
 	codexOverlayName,
 	codexReference,
 	codexReviewArgv,
+	startCodexReview,
 } from "./codex-review.ts";
 export {
 	badExit,
 	reviewMeasures,
 	reviewWallRemaining,
 	type Evidence,
+	type CardEntry,
 	type CardLaunch,
+	type CodexCardEntry,
+	type ConfinementAttempt,
 	type Launch,
 	type Measure,
 	type Measures,

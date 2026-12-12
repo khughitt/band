@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { captureCommand } from "../capture.ts";
-import type { Selection } from "../config.ts";
+import type { RouteBinding, RouteEntry, Selection } from "../config.ts";
 import { type Grant, isPiReviewGrant } from "../grant.ts";
 import { canonicalJson } from "../request.ts";
 import { strictJson } from "../strict-json.ts";
@@ -769,7 +769,19 @@ export async function verifyReviewRoute(
 	}
 }
 
-export function reviewRouteStamp(selection: Selection) {
+/** Structural, so a card-only entry declared beside the runners is stamped without this module importing it. */
+type StampedSelection = {
+	binding: RouteBinding;
+	entry: {
+		harness: RouteEntry["harness"] | "codex";
+		model: string;
+		funding: RouteEntry["funding"];
+		recipe_sha256: string;
+		qualification_sha256: string;
+	};
+};
+
+export function reviewRouteStamp(selection: StampedSelection) {
 	const { binding, entry } = selection;
 	return {
 		...binding,
