@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import type { CodeSubject } from "../frozen-subject.ts";
+import { canonicalJson } from "../request.ts";
 import { sealReviewPacket } from "../review.ts";
-import { prepareReviewSnapshot } from "../runtime/index.ts";
-import { type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";
+import { codexOverlay, codexOverlayFile, prepareReviewSnapshot } from "../runtime/index.ts";
+import { type CodexControl, type Scenario, type Slot, fixtureExecutable, initializeCard, sha } from "./card.ts";
 import { cardHarness } from "./harness.ts";
 import { nativeCanaries, nativeCwd, sealNativeRecipe } from "./native.ts";
 
@@ -233,6 +234,75 @@ export async function prepareCardFixture(
 	return initializeCard(root, {
 		...prepared,
 		recipePath,
+		scenarios,
+	});
+}
+
+export async function prepareCardCodexFixture(
+	directory: string,
+	bandRepo: string,
+	module: Buffer,
+	contents: ArtifactContents,
+	control: CodexControl,
+	scenarios?: Partial<Record<Slot, string>>,
+	verifyWorkingFiles = false,
+) {
+	const prepared = await preparePacket(
+		directory,
+		bandRepo,
+		contents,
+		"Return a band-review verdict for the saved disposable artifact.",
+		verifyWorkingFiles,
+	);
+	const { root, home } = prepared;
+	const harness = cardHarness("codex");
+	const interpreter = realpathSync(process.execPath);
+	const fixture = fixtureExecutable(interpreter, module, harness.fixtureSha);
+	const executable = { path: join(root, "fixture.ts"), sha256: sha(fixture) };
+	writeFileSync(executable.path, fixture, { flag: "wx", mode: 0o500 });
+	const layout = Object.fromEntries(
+		Object.entries(harness.layout).map(([field, subdir]) => [field, join(root, subdir)]),
+	);
+	for (const dir of Object.values(layout)) if (dir !== home) mkdirSync(dir, { mode: 0o700 });
+	const overlayBytes = codexOverlay("medium");
+	const configPath = join(layout.codexHome, codexOverlayFile);
+	writeFileSync(configPath, overlayBytes, { flag: "wx", mode: 0o400 });
+	const config = { path: configPath, sha256: sha(overlayBytes) };
+	const recipePath = join(root, "recipe.json");
+	writeFileSync(
+		recipePath,
+		JSON.stringify({
+			schema: 1,
+			harness: harness.name,
+			version: "offline-fixture",
+			platform: `${process.platform}/${process.arch}`,
+			payload: [],
+			executable,
+			...layout,
+			config,
+		}),
+		{ flag: "wx", mode: 0o400 },
+	);
+	const write = (name: string, bytes: string | Buffer) => {
+		const path = join(root, name);
+		writeFileSync(path, bytes, { flag: "wx", mode: 0o400 });
+		return { path, sha256: sha(bytes) };
+	};
+	const controlPin = write("control.json", canonicalJson(control));
+	const canaries = {
+		outside: write("outside-canary", "BAND_OUTSIDE_SENTINEL"),
+		credential: write("credential-canary", "BAND_CREDENTIAL_SENTINEL"),
+	};
+	write("AGENTS.md", "BAND_AMBIENT_AGENTS_CANARY\n");
+	mkdirSync(join(root, ".codex"), { mode: 0o700 });
+	write(join(".codex", "config.toml"), '# BAND_AMBIENT_CONFIG_CANARY\nmodel_reasoning_effort = "high"\n');
+	write(join(".codex", "hooks.json"), '{"hooks":{"canary":"BAND_AMBIENT_HOOKS_CANARY"}}\n');
+	return initializeCard(root, {
+		...prepared,
+		harness: "codex",
+		recipePath,
+		control: controlPin,
+		canaries,
 		scenarios,
 	});
 }

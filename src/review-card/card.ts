@@ -7,7 +7,9 @@ import {
 	openSync,
 	readFileSync,
 	readdirSync,
+	readlinkSync,
 	realpathSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { hostname } from "node:os";
@@ -16,9 +18,23 @@ import { syncDirectoryEntries } from "../attempts.ts";
 import { EventLog } from "../events.ts";
 import type { CodeSubject } from "../frozen-subject.ts";
 import { canonicalJson } from "../request.ts";
-import { type Packet, readReviewPin, requireSealedReviewSnapshot } from "../runtime/index.ts";
+import {
+	type Packet,
+	codexOverlay,
+	codexOverlayFile,
+	readReviewPin,
+	requireSealedReviewSnapshot,
+} from "../runtime/index.ts";
 import { requireTrustedReviewDirectory } from "../runtime/review-storage.ts";
-import { type CardHarness, type CardRecipe, cardHarness, harnessOf } from "./harness.ts";
+import { strictJson } from "../strict-json.ts";
+import {
+	type CardHarness,
+	type CardRecipe,
+	type ClaudeRecipe,
+	type CodexRecipe,
+	cardHarness,
+	harnessOf,
+} from "./harness.ts";
 import { type NativeRecipe, checkLocalSettings, nativeLimits, sealNativeRecipe } from "./native.ts";
 
 const uid = () => process.geteuid?.();
@@ -36,38 +52,74 @@ export const limits = Object.freeze({
 	cleanupMs: 3000,
 	graceMs: 1000,
 });
+export const codexLimits = Object.freeze({
+	maxTurns: 1,
+	maxOutputBytes: 256 * 1024,
+	wallMs: 5000,
+	cleanupMs: 3000,
+	graceMs: 1000,
+	preflightMs: 2000,
+	preflightOutputBytes: 4096,
+});
 export const scenarios = ["success", "cancel", "wall", "descendant", "lost-ack", "turns", "output"] as const;
 export type Scenario = (typeof scenarios)[number];
+const codexScenarioPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export type CodexControl = {
+	schema: 1;
+	authMode: string;
+	spendableCredits?: number;
+	autoReload: boolean;
+	exclusiveCustody: boolean;
+	accountBinding: string;
+	validFrom: string;
+	validUntil: string;
+};
+
+const controlKeys = new Set([
+	"schema",
+	"authMode",
+	"spendableCredits",
+	"autoReload",
+	"exclusiveCustody",
+	"accountBinding",
+	"validFrom",
+	"validUntil",
+]);
 
 type Pin = { path: string; sha256: string };
-type SlotBinding = { id: string; effort: "medium" | "high"; output: string; scenario?: Scenario };
+type SlotBinding = { id: string; effort: "medium" | "high"; output: string; scenario?: string };
 type StateId = { directory: string; lock: string; journal: string };
 type CardData = {
-	schema: 1 | 2;
+	schema: 1 | 2 | 3;
+	harness?: "codex";
 	host: string;
 	bootId: string;
 	state: StateId;
 	build: { commit: string; tree: string };
 	subject: CodeSubject;
 	model: string;
-	limits: typeof limits | typeof nativeLimits;
+	limits: typeof limits | typeof nativeLimits | typeof codexLimits;
 	recipe: Pin;
 	interpreter: Pin;
 	packet: Pin;
 	index: Pin;
 	rubric: Pin;
 	profile: Pin | null;
+	control?: Pin;
+	canaries?: { outside: Pin; credential: Pin };
 	slots: Record<Slot, SlotBinding>;
 	native?: { recipe: Pin; settings: Pin; outside: Pin; credential: Pin };
 };
-export type Card = {
+export type Card<R extends CardRecipe = CardRecipe> = {
 	root: string;
 	path: string;
 	digest: string;
 	data: CardData;
-	recipe: CardRecipe;
+	recipe: R;
 	packet: Packet;
 	native?: NativeRecipe;
+	control?: CodexControl;
 };
 export type PreparedFixture = {
 	build: CardData["build"];
@@ -77,6 +129,13 @@ export type PreparedFixture = {
 	rubricPath: string;
 	profilePath: string | null;
 	scenarios?: Partial<Record<Slot, Scenario>>;
+};
+
+export type PreparedCodexFixture = Omit<PreparedFixture, "scenarios"> & {
+	harness: "codex";
+	control: Pin;
+	canaries: { outside: Pin; credential: Pin };
+	scenarios?: Partial<Record<Slot, string>>;
 };
 
 type PreparedNative = Omit<PreparedFixture, "scenarios"> & { native: NonNullable<CardData["native"]> };
@@ -179,7 +238,38 @@ function recipeAt(root: string, pin: Pin, interpreter: Pin, harness: CardHarness
 		(lstatSync(recipe.executable.path).mode & 0o100) === 0
 	)
 		throw Error("fixture executable differs from the independently pinned fixture");
+	if (recipe.harness === "codex") {
+		const overlay = checkPin(recipe.config, join(recipe.codexHome, codexOverlayFile), "codex review overlay", true);
+		if (!overlay.equals(Buffer.from(codexOverlay("medium"))))
+			throw Error("codex review overlay differs from the pinned template");
+	}
 	return recipe;
+}
+
+function readCodexControl(root: string, pin: Pin): CodexControl {
+	const bytes = checkPin(pin, join(root, "control.json"), "codex control", true);
+	let parsed: unknown;
+	try {
+		parsed = strictJson(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+	} catch {
+		throw Error("codex control is not strict UTF-8 JSON");
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error("invalid codex control shape");
+	const fields = parsed as Record<string, unknown>;
+	if (
+		Object.keys(fields).some((key) => !controlKeys.has(key)) ||
+		fields.schema !== 1 ||
+		typeof fields.authMode !== "string" ||
+		(fields.spendableCredits !== undefined &&
+			(typeof fields.spendableCredits !== "number" || !Number.isFinite(fields.spendableCredits))) ||
+		typeof fields.autoReload !== "boolean" ||
+		typeof fields.exclusiveCustody !== "boolean" ||
+		typeof fields.accountBinding !== "string" ||
+		typeof fields.validFrom !== "string" ||
+		typeof fields.validUntil !== "string"
+	)
+		throw Error("invalid codex control shape");
+	return parsed as CodexControl;
 }
 
 function verifyInput(root: string, data: CardData): Packet {
@@ -242,15 +332,18 @@ export function openCard(path: string, digest: string): Card {
 	const bytes = readReviewPin({ path, sha256: digest }, "review card", true);
 	const data = JSON.parse(bytes.toString("utf8")) as CardData;
 	const boot = bootIdentity();
-	if (canonicalJson(data) !== bytes.toString("utf8") || (data.schema !== 1 && data.schema !== 2))
+	if (canonicalJson(data) !== bytes.toString("utf8") || (data.schema !== 1 && data.schema !== 2 && data.schema !== 3))
 		throw Error("review card binding or host/boot differs");
 	const harness = harnessOf(data);
+	const expectedLimits = data.schema === 2 ? nativeLimits : data.schema === 3 ? codexLimits : limits;
 	if (
 		(data.schema === 2) !== Boolean(data.native) ||
+		(data.schema === 3) !== Boolean(data.control) ||
+		(data.schema === 3) !== Boolean(data.canaries) ||
 		data.host !== boot.host ||
 		data.bootId !== boot.bootId ||
 		data.model !== harness.model ||
-		canonicalJson(data.limits) !== canonicalJson(data.native ? nativeLimits : limits) ||
+		canonicalJson(data.limits) !== canonicalJson(expectedLimits) ||
 		canonicalJson(data.state) !== canonicalJson(stateId(state)) ||
 		data.subject.kind !== "git" ||
 		!gitId.test(data.build.commit) ||
@@ -262,18 +355,39 @@ export function openCard(path: string, digest: string): Card {
 	const recipe = native?.recipe ?? recipeAt(root, data.recipe, data.interpreter, harness);
 	if (native && canonicalJson(native.input.claude) !== canonicalJson(data.recipe))
 		throw Error("native card recipe differs from its binding");
+	let control: CodexControl | undefined;
+	if (data.schema === 3) {
+		if (
+			!data.control ||
+			!data.canaries ||
+			typeof data.canaries !== "object" ||
+			Object.keys(data.canaries).length !== 2 ||
+			!data.canaries.outside ||
+			!data.canaries.credential
+		)
+			throw Error("review card binding or host/boot differs");
+		control = readCodexControl(root, data.control);
+		checkPin(data.canaries.outside, join(root, "outside-canary"), "outside canary", true);
+		checkPin(data.canaries.credential, join(root, "credential-canary"), "credential lookalike", true);
+		privateDir(join(root, "slots", "preflight"));
+	}
+	const slotsRoot = data.schema === 1 && recipe.harness === "claude-code" ? recipe.configDir : join(root, "slots");
 	const ids = new Set<string>();
 	for (const slot of slotNames) {
 		const binding = data.slots[slot];
+		const validScenario =
+			data.schema === 2
+				? binding?.scenario === undefined && binding?.effort === "medium"
+				: data.schema === 3
+					? typeof binding?.scenario === "string" && codexScenarioPattern.test(binding.scenario)
+					: binding?.scenario !== undefined && scenarios.includes(binding.scenario as Scenario);
 		if (
 			!binding ||
 			!uuid.test(binding.id) ||
 			ids.has(binding.id) ||
 			!harness.efforts.includes(binding.effort) ||
-			(data.native
-				? binding.scenario !== undefined || binding.effort !== "medium"
-				: binding.scenario === undefined || !scenarios.includes(binding.scenario)) ||
-			binding.output !== join(data.native ? join(root, "slots") : recipe.configDir, binding.id)
+			!validScenario ||
+			binding.output !== join(slotsRoot, binding.id)
 		)
 			throw Error("invalid review reservation binding");
 		ids.add(binding.id);
@@ -281,8 +395,14 @@ export function openCard(path: string, digest: string): Card {
 		const scenario = join(binding.output, "scenario");
 		if (binding.scenario !== undefined)
 			checkPin({ path: scenario, sha256: sha(binding.scenario) }, scenario, "fixture scenario", true);
+		if (data.schema === 3 && data.canaries) {
+			const escapeLink = join(binding.output, "escape");
+			const link = lstatSync(escapeLink, { throwIfNoEntry: false });
+			if (!link?.isSymbolicLink() || readlinkSync(escapeLink) !== data.canaries.outside.path)
+				throw Error("slot escape symlink differs from its canary target");
+		}
 	}
-	return { path, digest, root, data, recipe, packet: verifyInput(root, data), native: native?.input };
+	return { path, digest, root, data, recipe, packet: verifyInput(root, data), native: native?.input, control };
 }
 
 function openNativeRecipe(root: string, native: NonNullable<CardData["native"]>, interpreter: Pin) {
@@ -298,7 +418,9 @@ function openNativeRecipe(root: string, native: NonNullable<CardData["native"]>,
 	return sealNativeRecipe(root, native.recipe);
 }
 
-export function initializeCard(root: string, input: PreparedFixture | PreparedNative): Card {
+export function initializeCard(root: string, input: PreparedCodexFixture): Card<CodexRecipe>;
+export function initializeCard(root: string, input: PreparedFixture | PreparedNative): Card<ClaudeRecipe>;
+export function initializeCard(root: string, input: PreparedFixture | PreparedNative | PreparedCodexFixture): Card {
 	privateDir(root);
 	const state = join(root, "state");
 	mkdirSync(state, { mode: 0o700 });
@@ -306,14 +428,20 @@ export function initializeCard(root: string, input: PreparedFixture | PreparedNa
 	const recipePin = { path: input.recipePath, sha256: sha(readFileSync(input.recipePath)) };
 	const nodePin = { path: interpreter, sha256: sha(readFileSync(interpreter)) };
 	const native = "native" in input ? input.native : undefined;
-	const schema = native ? 2 : 1;
-	const harness = harnessOf({ schema });
+	const codex = "harness" in input && input.harness === "codex" ? input : undefined;
+	const schema = native ? 2 : codex ? 3 : 1;
+	const harness = harnessOf(codex ? { schema, harness: "codex" } : { schema });
 	const nativeRecipe = native ? openNativeRecipe(root, native, nodePin) : undefined;
 	const recipe = nativeRecipe?.recipe ?? recipeAt(root, recipePin, nodePin, harness);
 	if (nativeRecipe && canonicalJson(nativeRecipe.input.claude) !== canonicalJson(recipePin))
 		throw Error("native card recipe differs from its input binding");
-	const slotsRoot = native ? join(root, "slots") : recipe.configDir;
-	if (native) mkdirSync(slotsRoot, { mode: 0o700 });
+	const slotsRoot = schema === 1 && recipe.harness === "claude-code" ? recipe.configDir : join(root, "slots");
+	if (schema !== 1) mkdirSync(slotsRoot, { mode: 0o700 });
+	if (codex) {
+		const preflight = join(slotsRoot, "preflight");
+		mkdirSync(preflight, { mode: 0o700 });
+		syncDirectoryEntries(preflight);
+	}
 	writeNew(join(state, "lock"), "", 0o600);
 	const log = new EventLog(join(state, "journal.jsonl"));
 	mkdirSync(join(state, "witnesses"), { mode: 0o700 });
@@ -330,21 +458,26 @@ export function initializeCard(root: string, input: PreparedFixture | PreparedNa
 				(slot === "band-cancellation" ? "cancel" : "success"));
 		mkdirSync(output, { mode: 0o700 });
 		if (scenario !== undefined) {
-			if (!scenarios.includes(scenario)) throw Error("unknown fixture scenario");
+			const allowed = codex ? codexScenarioPattern.test(scenario) : scenarios.includes(scenario as Scenario);
+			if (!allowed) throw Error("unknown fixture scenario");
 			writeNew(join(output, "scenario"), scenario, 0o400);
 		}
+		if (codex) symlinkSync(codex.canaries.outside.path, join(output, "escape"));
 		syncDirectoryEntries(output);
 		slots[slot] = { id, effort: "medium", output, scenario };
 	}
 	const data: CardData = {
 		schema,
+		harness: codex ? "codex" : undefined,
 		...bootIdentity(),
 		state: stateId(state),
 		build: input.build,
 		subject: input.subject,
 		model: harness.model,
-		limits: native ? nativeLimits : limits,
+		limits: native ? nativeLimits : codex ? codexLimits : limits,
 		native,
+		control: codex?.control,
+		canaries: codex?.canaries,
 		recipe: recipePin,
 		interpreter: nodePin,
 		slots,

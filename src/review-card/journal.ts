@@ -299,6 +299,7 @@ export function reserve(candidate: Card, name: string): Reservation {
 	const store = locked(candidate);
 	try {
 		if (store.card.native) throw Error("native admission requires owner approval and preflight");
+		if (store.card.data.schema === 3) throw Error("codex admission requires its preflight");
 		checkAvailable(store.ledger, slot);
 		return reserveLocked(store, slot);
 	} catch (error) {

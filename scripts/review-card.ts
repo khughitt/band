@@ -1,9 +1,12 @@
 // Prepare, run and reconcile the disposable review qualification card.
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+	type CodexControl,
 	checkNativeCard,
 	openCard,
+	prepareCardCodexFixture,
 	prepareCardFixture,
 	prepareCardNative,
 	readCardBuild,
@@ -12,11 +15,39 @@ import {
 } from "../src/review-card/index.ts";
 import { artifactContents } from "../tests/fixtures/review-card/artifact.ts";
 
+function defaultCodexControl(): CodexControl {
+	const now = Date.now();
+	return {
+		schema: 1,
+		authMode: "chatgpt",
+		spendableCredits: 0,
+		autoReload: false,
+		exclusiveCustody: true,
+		accountBinding: createHash("sha256").update("offline-fixture-codex-account").digest("hex"),
+		validFrom: new Date(now).toISOString(),
+		validUntil: new Date(now + 60 * 60 * 1000).toISOString(),
+	};
+}
+
 async function main([action, path, digest, slot, ...rest]: string[]): Promise<void> {
 	const repo = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 	if (action === "prepare" && path && !digest) {
 		const module = readFileSync(new URL("../tests/fixtures/review-card/claude.ts", import.meta.url));
 		const card = await prepareCardFixture(path, repo, module, artifactContents, undefined, true);
+		console.log(JSON.stringify({ path: card.path, digest: card.digest, slots: card.data.slots }));
+		return;
+	}
+	if (action === "prepare-codex" && path && !digest && !slot && !rest.length) {
+		const module = readFileSync(new URL("../tests/fixtures/review-card/codex.ts", import.meta.url));
+		const card = await prepareCardCodexFixture(
+			path,
+			repo,
+			module,
+			artifactContents,
+			defaultCodexControl(),
+			undefined,
+			true,
+		);
 		console.log(JSON.stringify({ path: card.path, digest: card.digest, slots: card.data.slots }));
 		return;
 	}
@@ -27,7 +58,7 @@ async function main([action, path, digest, slot, ...rest]: string[]): Promise<vo
 	}
 	if (!path || !digest || rest.length || !["run", "reconcile", "check-native"].includes(action))
 		throw Error(
-			"usage: review-card prepare <new-directory> | prepare-native <new-directory> <recipe> | check-native <card> <digest> | run <card> <digest> <slot> | reconcile <card> <digest>",
+			"usage: review-card prepare <new-directory> | prepare-codex <new-directory> | prepare-native <new-directory> <recipe> | check-native <card> <digest> | run <card> <digest> <slot> | reconcile <card> <digest>",
 		);
 	const card = openCard(path, digest);
 	if (action === "reconcile" && !slot) {

@@ -148,20 +148,22 @@ async function observe(
 export function admitNativeCard(card: Card, name: string, signal: AbortSignal, testBackend?: CardBackend) {
 	return reserveNative(card, name, async (frozen, scope) => {
 		signal.throwIfAborted();
+		if (frozen.recipe.harness !== "claude-code") throw Error("native card requires a Claude recipe");
+		const recipe = frozen.recipe;
 		const approval = readNativeApproval(frozen);
 		const control = readControl(frozen);
-		checkNativeLocalPolicy(frozen.recipe);
+		checkNativeLocalPolicy(recipe);
 		const version = await observe(frozen, scope, ["--version"], false, signal, testBackend);
-		if (version.toString().trim().split(/\s+/, 1)[0] !== frozen.recipe.version)
+		if (version.toString().trim().split(/\s+/, 1)[0] !== recipe.version)
 			throw Error("native version differs from its pin");
-		checkNativeLocalPolicy(frozen.recipe);
+		checkNativeLocalPolicy(recipe);
 		const auth = parseClaudeAuthObservation(
 			await observe(frozen, scope, ["auth", "status", "--json"], true, signal, testBackend),
 			Date.now(),
 		);
 		if (auth.accountBinding !== control.account || auth.allowance === "exhausted")
 			throw Error("native plan account differs or included allowance is exhausted");
-		checkNativeLocalPolicy(frozen.recipe);
+		checkNativeLocalPolicy(recipe);
 		const current = readNativeApproval(frozen);
 		if (
 			current.digest !== approval.digest ||

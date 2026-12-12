@@ -336,6 +336,7 @@ export function hostCardBackend(card: Card): CardBackend {
 		);
 	return (spec, gate) => {
 		if (!gate.slot || gate.slot === "preflight") throw Error("sandbox lacks a bound fixture slot");
+		if (card.recipe.harness !== "claude-code") throw Error("Claude fixture recipe required");
 		const recipe: ClaudeRecipe = card.recipe;
 		const env = Object.entries(spec.env).flatMap(([key, value]) => ["--setenv", key, value]);
 		const home = [recipe.home, recipe.configDir, recipe.xdgConfigHome, recipe.xdgStateHome, recipe.xdgCacheHome];
@@ -423,13 +424,13 @@ export function nativeSandbox(
 	card: Card,
 	network: boolean,
 	check: boolean,
-	profile: NativeSandbox["profile"] = card.recipe,
+	profile?: NativeSandbox["profile"],
 ): NativeSandbox {
-	if (!card.native) throw Error("native card required");
+	if (!card.native || card.recipe.harness !== "claude-code") throw Error("native card required");
 	return {
 		root: card.root,
 		snapshot: card.packet.snapshot.root,
-		profile,
+		profile: profile ?? card.recipe,
 		platformFiles: card.native.platformFiles,
 		node: card.data.interpreter.path,
 		executable: card.recipe.executable.path,
