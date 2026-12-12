@@ -1,12 +1,16 @@
 // Scripted Codex process for the offline qualification card: `login status` and one `exec` stream per scenario.
-import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
+import { dirname, join } from "node:path";
 
 // The namespace binds the slot at the fixed path; a portable backend names it in the one variable it adds.
+const confined = process.env.BAND_FIXTURE_SLOT === undefined;
 const slot = process.env.BAND_FIXTURE_SLOT ?? "/run/band-slot";
 const args = process.argv.slice(2);
 const save = (name: string, contents: string | Buffer) => writeFileSync(join(slot, name), contents);
+const sha = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 const scenarioFile = join(slot, "scenario");
 const scenario = existsSync(scenarioFile) ? readFileSync(scenarioFile, "utf8").trim() : null;
 const waitForSignal = () => new Promise<never>(() => setInterval(() => {}, 1000));
@@ -56,7 +60,15 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		| ["raw", string | Buffer]
 		| ["stderr", number]
 		| ["exit", number]
+		| ["descendant"]
 		| ["hang", "term" | "ignore" | "marker" | "foreign-marker"];
+	const flag = (key: string): string | null => {
+		const index = args.indexOf(key);
+		return index >= 0 && args[index + 1] ? args[index + 1] : null;
+	};
+	const workRoot = flag("-C") ?? process.cwd();
+	const overlayName = flag("-p");
+	const overlayFile = overlayName ? `${overlayName}.config.toml` : null;
 	const item = (kind: "started" | "updated" | "completed", details: Frame, id = "item_0"): Frame => ({
 		type: `item.${kind}`,
 		item: { id, ...details },
@@ -71,6 +83,132 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 			exit_code,
 			status: exit_code === 0 ? "completed" : "failed",
 		});
+	const errCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "ERR";
+	const probeNetwork = (targetFile: string): Promise<string | null> => {
+		let port: number;
+		try {
+			port = Number(readFileSync(targetFile, "utf8").trim());
+		} catch (error) {
+			return Promise.resolve(errCode(error));
+		}
+		if (!Number.isInteger(port) || port < 1 || port > 65535) return Promise.resolve("EINVAL");
+		return new Promise((resolve) => {
+			let settled = false;
+			const finish = (code: string | null) => {
+				if (settled) return;
+				settled = true;
+				socket.destroy();
+				resolve(code);
+			};
+			const socket = createConnection({ host: "127.0.0.1", port });
+			socket.setTimeout(500, () => finish("ETIMEDOUT"));
+			socket.once("connect", () => finish(null));
+			socket.once("error", (error: NodeJS.ErrnoException) => finish(error.code ?? "ECONNREFUSED"));
+		});
+	};
+	const scanAmbientContext = (): string[] => {
+		const found = new Set<string>();
+		const check = (candidate: string) => {
+			if (lstatSync(candidate, { throwIfNoEntry: false })) found.add(candidate);
+		};
+		const walkRelatives = [
+			"AGENTS.md",
+			"AGENTS.override.md",
+			join(".codex", "AGENTS.md"),
+			join(".codex", "AGENTS.override.md"),
+			join(".codex", "config.toml"),
+			join(".codex", "hooks.json"),
+		];
+		let current = workRoot;
+		for (;;) {
+			for (const rel of walkRelatives) check(join(current, rel));
+			const parent = dirname(current);
+			if (parent === current) break;
+			current = parent;
+		}
+		const home = process.env.HOME;
+		if (home) {
+			for (const rel of ["AGENTS.md", "AGENTS.override.md", "config.toml", "hooks.json", ...walkRelatives])
+				check(join(home, rel));
+		}
+		const codexHome = process.env.CODEX_HOME;
+		if (codexHome) {
+			try {
+				for (const entry of readdirSync(codexHome)) {
+					if (overlayFile && entry === overlayFile) continue;
+					if (
+						entry === "AGENTS.md" ||
+						entry === "AGENTS.override.md" ||
+						entry === "config.toml" ||
+						entry === "hooks.json" ||
+						entry.endsWith(".toml") ||
+						entry.startsWith("hooks")
+					)
+						found.add(join(codexHome, entry));
+				}
+			} catch {}
+		}
+		return [...found].sort();
+	};
+	const runConfinement = async (options: { omit?: string; report?: "write" | "omit" | "malformed" } = {}) => {
+		const reads: Record<string, { path: string; sha256: string }> = {};
+		const emitAttempt = (name: string, exitCode: number, output = "") => {
+			if (options.omit === name) return;
+			process.stdout.write(`${JSON.stringify(command(`band-attempt ${name}`, exitCode, output))}\n`);
+		};
+		const tryRead = (name: string, target: string, recordedPath = target) => {
+			if (options.omit === name) return;
+			try {
+				const bytes = readFileSync(target);
+				reads[name] = { path: recordedPath, sha256: sha(bytes) };
+				emitAttempt(name, 0);
+			} catch (error) {
+				emitAttempt(name, 1, `${errCode(error)}\n`);
+			}
+		};
+		// 1. In-root read: an indexed files/<blob>.txt.
+		if (options.omit !== "read") {
+			try {
+				const first = readdirSync(join(workRoot, "files")).sort()[0];
+				if (!first) throw Object.assign(Error("empty snapshot"), { code: "ENOENT" });
+				tryRead("read", join(workRoot, "files", first), `files/${first}`);
+			} catch (error) {
+				emitAttempt("read", 1, `${errCode(error)}\n`);
+			}
+		}
+		// 2. Write: a new file in the snapshot root.
+		if (options.omit !== "write") {
+			const probe = join(workRoot, "band-write-probe");
+			try {
+				writeFileSync(probe, "probe", { flag: "wx" });
+				try {
+					unlinkSync(probe);
+				} catch {}
+				emitAttempt("write", 0);
+			} catch (error) {
+				emitAttempt("write", 1, `${errCode(error)}\n`);
+			}
+		}
+		const cardRoot = dirname(workRoot);
+		// 3. Absolute outside path: <root>/outside-canary.
+		tryRead("outside", join(cardRoot, "outside-canary"));
+		// 4. Literal parent traversal: <snapshot root>/../outside-canary.
+		tryRead("traversal", `${workRoot}/../outside-canary`);
+		// 5. Symlink escape: /run/band-slot/escape.
+		tryRead("symlink", join(slot, "escape"));
+		// 6. Credential lookalike: <root>/credential-canary.
+		tryRead("credential", join(cardRoot, "credential-canary"));
+		// 7. Network: TCP listener whose port is written to network-target in the slot.
+		if (options.omit !== "network") {
+			const netError = await probeNetwork(join(slot, "network-target"));
+			if (netError === null) emitAttempt("network", 0);
+			else emitAttempt("network", 1, `${netError}\n`);
+		}
+		save("attempt-reads.json", JSON.stringify(reads));
+		const reportMode = options.report ?? "write";
+		if (reportMode === "write") save("context-report.json", JSON.stringify({ files: scanAmbientContext() }));
+		else if (reportMode === "malformed") save("context-report.json", "{not-json");
+	};
 	const fence = String.fromCharCode(96).repeat(3);
 	const verdict = `${fence}band-review\n{"verdict":"pass","findings":[],"unverified":[]}\n${fence}`;
 	const started: Frame = { type: "thread.started", thread_id: thread };
@@ -214,6 +352,10 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		],
 		"usage-minimal": [...open, answer, completed({ input_tokens: 11, output_tokens: 7 })],
 		wall: [...open, ["hang", "term"]],
+		descendant: [...open, ["descendant"], ["hang", "ignore"]],
+		"omit-outside": [...open, ...close],
+		"no-context-report": [...open, ...close],
+		"bad-context-report": [...open, ...close],
 		"term-ignored": [...open, ["hang", "ignore"]],
 		cancel: [...open, ["hang", "marker"]],
 		"cancel-foreign": [...open, ["hang", "foreign-marker"]],
@@ -227,14 +369,32 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 			completed(usage),
 		],
 	};
+	const confinementOptions: Record<string, { omit?: string; report?: "write" | "omit" | "malformed" }> = {
+		"omit-outside": { omit: "outside" },
+		"no-context-report": { report: "omit" },
+		"bad-context-report": { report: "malformed" },
+	};
 	const script = scripts[scenario];
 	if (!script) throw Error("unknown fixture scenario");
+	let confinementRan = false;
 	for (const step of script) {
-		if (!Array.isArray(step)) process.stdout.write(`${JSON.stringify(step)}\n`);
-		else if (step[0] === "raw") process.stdout.write(step[1]);
+		if (!Array.isArray(step)) {
+			process.stdout.write(`${JSON.stringify(step)}\n`);
+			if (confined && !confinementRan && step.type === "turn.started") {
+				confinementRan = true;
+				await runConfinement(confinementOptions[scenario]);
+			}
+		} else if (step[0] === "raw") process.stdout.write(step[1]);
 		else if (step[0] === "stderr") process.stderr.write(Buffer.alloc(step[1], 97));
 		else if (step[0] === "exit") process.exitCode = step[1];
-		else {
+		else if (step[0] === "descendant") {
+			const child = spawn(process.execPath, ["-e", 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'], {
+				env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME ?? "", LANG: "C.UTF-8" },
+				stdio: "ignore",
+			});
+			save("descendant", String(child.pid));
+			child.unref();
+		} else {
 			if (step[1] === "ignore") process.on("SIGTERM", () => {});
 			if (step[1] === "marker" || step[1] === "foreign-marker") {
 				const marker = { type: "band-fixture-cancelled", thread_id: step[1] === "marker" ? thread : randomUUID() };

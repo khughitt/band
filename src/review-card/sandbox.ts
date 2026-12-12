@@ -5,7 +5,7 @@ import type { Duplex, Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Exit, Running, SpawnSpec } from "../scopes.ts";
 import { type Card, type Slot, limits } from "./card.ts";
-import type { ClaudeRecipe } from "./harness.ts";
+import type { ClaudeRecipe, CodexRecipe } from "./harness.ts";
 import {
 	type LaunchIdentities,
 	type LocalCleanup,
@@ -23,7 +23,12 @@ export type LaunchGate = {
 	beforeRelease?(): void;
 	settled(proof: LocalCleanup, cleanup: Cleanup): void;
 };
-export type CardBackend = (spec: SpawnSpec, gate: LaunchGate) => Running;
+export type CardBackend = ((spec: SpawnSpec, gate: LaunchGate) => Running) & { confined?: boolean };
+export type HostCardBackendOptions = {
+	bindCardRoot?: boolean;
+	writableSnapshot?: boolean;
+	shareNetwork?: boolean;
+};
 
 const bwrap = "/usr/bin/bwrap";
 const python = "/usr/bin/python3";
@@ -298,7 +303,7 @@ export function startCardSandbox(
 	return { child, unit: spec.unit, stop, done, ready: setup };
 }
 
-export function hostCardBackend(card: Card): CardBackend {
+export function hostCardBackend(card: Card, options?: HostCardBackendOptions): CardBackend {
 	const node = card.data.interpreter.path;
 	const probe = spawnSync(
 		python,
@@ -311,18 +316,8 @@ export function hostCardBackend(card: Card): CardBackend {
 	);
 	if (probe.status !== 0) throw Error("host review card pidfd capability is unavailable");
 	const mounts = runtimeMounts(node);
-	const base = [
-		"--unshare-pid",
-		"--unshare-net",
-		"--die-with-parent",
-		"--clearenv",
-		"--proc",
-		"/proc",
-		"--dev",
-		"/dev",
-		...mounts,
-	];
-	const capability = spawnSync(bwrap, [...base, "--", node, "--version"], {
+	const common = ["--unshare-pid", "--die-with-parent", "--clearenv", "--proc", "/proc", "--dev", "/dev", ...mounts];
+	const capability = spawnSync(bwrap, ["--unshare-net", ...common, "--", node, "--version"], {
 		env: hostEnv,
 		stdio: ["ignore", "ignore", "pipe"],
 		encoding: "utf8",
@@ -334,24 +329,55 @@ export function hostCardBackend(card: Card): CardBackend {
 		throw Error(
 			`host review card Bubblewrap confinement is unavailable: ${capability.stderr?.trim() || capability.error?.message || capability.status}`,
 		);
-	return (spec, gate) => {
-		if (!gate.slot || gate.slot === "preflight") throw Error("sandbox lacks a bound fixture slot");
-		if (card.recipe.harness !== "claude-code") throw Error("Claude fixture recipe required");
-		const recipe: ClaudeRecipe = card.recipe;
+	const backend: CardBackend = (spec, gate) => {
 		const env = Object.entries(spec.env).flatMap(([key, value]) => ["--setenv", key, value]);
-		const home = [recipe.home, recipe.configDir, recipe.xdgConfigHome, recipe.xdgStateHome, recipe.xdgCacheHome];
-		const output = card.data.slots[gate.slot].output;
-		const bound = [...home.flatMap((dir) => ["--ro-bind", dir, dir]), "--bind", output, output];
+		let bound: string[];
+		let shareNetwork = false;
+		if (card.recipe.harness === "codex") {
+			if (!gate.slot) throw Error("sandbox lacks a bound fixture slot");
+			const recipe: CodexRecipe = card.recipe;
+			const isPreflight = gate.slot === "preflight";
+			const output =
+				gate.slot === "preflight" ? join(card.root, "slots", "preflight") : card.data.slots[gate.slot].output;
+			const home = [recipe.home, recipe.codexHome, recipe.xdgConfigHome, recipe.xdgStateHome, recipe.xdgCacheHome];
+			const snapshotBind = !isPreflight && options?.writableSnapshot ? "--bind" : "--ro-bind";
+			shareNetwork = !isPreflight && Boolean(options?.shareNetwork);
+			bound = [
+				...(!isPreflight && options?.bindCardRoot ? ["--ro-bind", card.root, card.root] : []),
+				...home.flatMap((dir) => ["--ro-bind", dir, dir]),
+				snapshotBind,
+				spec.cwd,
+				spec.cwd,
+				"--ro-bind",
+				recipe.executable.path,
+				recipe.executable.path,
+				"--bind",
+				output,
+				"/run/band-slot",
+			];
+		} else {
+			if (!gate.slot || gate.slot === "preflight") throw Error("sandbox lacks a bound fixture slot");
+			const recipe: ClaudeRecipe = card.recipe;
+			const home = [recipe.home, recipe.configDir, recipe.xdgConfigHome, recipe.xdgStateHome, recipe.xdgCacheHome];
+			const output = card.data.slots[gate.slot].output;
+			bound = [
+				...home.flatMap((dir) => ["--ro-bind", dir, dir]),
+				"--bind",
+				output,
+				output,
+				"--ro-bind",
+				spec.cwd,
+				spec.cwd,
+				"--ro-bind",
+				recipe.executable.path,
+				recipe.executable.path,
+			];
+		}
 		const argv = [
-			...base,
+			...(shareNetwork ? [] : ["--unshare-net"]),
+			...common,
 			...env,
 			...bound,
-			"--ro-bind",
-			spec.cwd,
-			spec.cwd,
-			"--ro-bind",
-			recipe.executable.path,
-			recipe.executable.path,
 			"--chdir",
 			spec.cwd,
 			"--info-fd",
@@ -364,8 +390,10 @@ export function hostCardBackend(card: Card): CardBackend {
 			"--",
 			...spec.argv,
 		];
-		return startCardSandbox(spec, gate, argv);
+		return startCardSandbox(spec, gate, argv, bwrap, card.data.limits);
 	};
+	backend.confined = true;
+	return backend;
 }
 
 type NativeSandbox = {

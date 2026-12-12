@@ -101,7 +101,7 @@ const codex: CardHarness = Object.freeze({
 	name: "codex",
 	model: codexFixtureModel,
 	efforts: Object.freeze(["medium"] as const),
-	fixtureSha: "a933006b488f746b555d8035ad81b0c50d1b77572f8d4b633b38e1b4b87d4748",
+	fixtureSha: "2b8b706ed7bed6a7ad6279c46b885a92330d84b37f316b17fe65ffe9c737222d",
 	preflight: true,
 	readRecipe: readCodexRecipe,
 	layout: codexLayout,
