@@ -6,6 +6,7 @@ import {
 	type CardLaunch,
 	type Evidence,
 	type ReviewRunner,
+	badExit,
 	reviewMeasures,
 	reviewWallRemaining,
 } from "./review-control.ts";
@@ -98,11 +99,14 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 	if (signal.aborted || reviewWallRemaining(input) <= 0)
 		return { ok: false, check: "review-runtime-mismatch", detail: "review stopped before spawn" };
 
-	const st: { id: string | null; stop: SessionStop | null; detail: string | null } = {
-		id: null,
-		stop: null,
-		detail: null,
-	};
+	const st: { id: string | null; turns: number; completed: boolean; stop: SessionStop | null; detail: string | null } =
+		{
+			id: null,
+			turns: 0,
+			completed: false,
+			stop: null,
+			detail: null,
+		};
 	const graceMs = reviewCleanupTail(verified.qualification);
 	let running: Running | undefined;
 	let stopping: Promise<void> | undefined;
@@ -167,10 +171,11 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		try {
 			record = object(JSON.parse(line));
 		} catch {
-			return;
+			return invalid("malformed event");
 		}
+		if (!record || typeof record.type !== "string") return invalid("event without a type");
 		if (st.id === null) {
-			if (record?.type !== "thread.started") return invalid("event before the thread identity");
+			if (record.type !== "thread.started") return invalid("event before the thread identity");
 			if (typeof record.thread_id !== "string" || !threadId.test(record.thread_id))
 				return invalid("thread identity is not a UUID");
 			st.id = record.thread_id;
@@ -182,49 +187,122 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			}
 			return;
 		}
-		if (record?.type === "thread.started") return invalid("second thread.started");
-		if (record?.thread_id !== undefined && record.thread_id !== st.id) return invalid("contradictory thread identity");
-	};
-	// Decode complete UTF-8 frames and wait for the stream to close even after a stop.
-	const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-	let pending = "";
-	stdout.on("data", (chunk: Buffer) => {
-		try {
-			pending += decoder.decode(chunk, { stream: true });
-			let cut = pending.indexOf("\n");
-			while (cut !== -1) {
-				event(pending.slice(0, cut));
-				pending = pending.slice(cut + 1);
-				cut = pending.indexOf("\n");
-			}
-		} catch {
-			invalid("stream is not UTF-8");
+		if (record.type === "thread.started") return invalid("second thread.started");
+		if (record.thread_id !== undefined && record.thread_id !== st.id) return invalid("contradictory thread identity");
+		if (record.type === "turn.started" && st.turns > 0) {
+			void halt("limit:turns", "review turn limit exhausted");
+			return;
 		}
+		if (st.completed)
+			return invalid(record.type === "turn.completed" ? "second turn.completed" : "event after turn.completed");
+		switch (record.type) {
+			case "turn.started":
+				st.turns = 1;
+				return;
+			case "turn.completed":
+				if (st.turns === 0) return invalid("turn.completed outside a turn");
+				st.completed = true;
+				return;
+			// A usage-limit failure arrives as one of these two; neither is retried.
+			case "turn.failed":
+				return failed("native turn failed");
+			case "error":
+				return failed("native review reported an error");
+			case "item.started":
+			case "item.updated":
+			case "item.completed":
+				// A verdict cannot arrive ahead of an empty turn.
+				if (st.turns === 0) return invalid("item outside its turn");
+				return;
+			default:
+				return invalid("unlisted event type");
+		}
+	};
+	// Why a run that no stop ended still did not settle; null when it did.
+	const unsettled = (exit: Exit) => {
+		if (st.id === null) return "no native thread identity";
+		if (!st.completed)
+			return badExit(exit)
+				? "native review exited before its turn completed"
+				: "incompatible Codex stream: exit without turn.completed";
+		return badExit(exit) ? "native review did not exit cleanly" : null;
+	};
+	// Frames are cut at the LF byte and decoded one by one, so a bad byte cannot take the frames ahead of it in the
+	// same chunk with it. The stream is read to its close even after a stop.
+	const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+	const frame = (bytes: Buffer) => {
+		let line: string;
+		try {
+			line = decoder.decode(bytes);
+		} catch {
+			return invalid("output is not UTF-8");
+		}
+		event(line);
+	};
+	let pending: Buffer = Buffer.alloc(0);
+	const maxFrame = Math.max(1024 * 1024, verified.qualification.maxPacketBytes * 4);
+	let acceptedOutputBytes = 0;
+	let outputCapped = false;
+	// One cap covers stdout and stderr together.
+	const acceptOutput = (chunk: Buffer) => {
+		if (outputCapped) return false;
+		if (acceptedOutputBytes + chunk.length > cardLimits.maxOutputBytes) {
+			outputCapped = true;
+			void halt("limit:output", "combined review stdout/stderr byte limit exceeded");
+			return false;
+		}
+		acceptedOutputBytes += chunk.length;
+		return true;
+	};
+	stdout.on("data", (chunk: Buffer) => {
+		if (!acceptOutput(chunk)) return;
+		pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
+		let cut = pending.indexOf(0x0a);
+		while (cut !== -1) {
+			if (cut > maxFrame) return invalid("frame exceeds its bound");
+			frame(pending.subarray(0, cut));
+			pending = pending.subarray(cut + 1);
+			cut = pending.indexOf(0x0a);
+		}
+		if (pending.length > maxFrame) invalid("frame exceeds its bound");
 	});
 	const drained = new Promise<void>((resolve) => {
-		stdout.once("end", resolve);
+		stdout.once("end", () => {
+			if (pending.length > 0) invalid("truncated event");
+			resolve();
+		});
 		stdout.once("close", resolve);
 	});
 	stdout.on("error", () => failed("native review output failed"));
-	stderr?.resume();
+	const drainedErr = stderr
+		? new Promise<void>((resolve) => {
+				stderr.on("data", acceptOutput);
+				stderr.once("end", resolve);
+				stderr.once("close", resolve);
+				stderr.once("error", () => failed("native review stderr failed"));
+			})
+		: Promise.resolve();
 	stdin.on("error", () => failed("native review input closed"));
 	child.once("error", () => failed("native review process failed"));
 	const done = (async (): Promise<Evidence> => {
 		const exit = await scope.done.catch(() => ({ ...emptyExit, error: "review scope settlement failed" }));
-		if ((await withinMs(drained, graceMs)) === null) {
+		const closed = Promise.all([drained, drainedErr]).then(() => true);
+		if ((await withinMs(closed, graceMs)) !== true) {
 			failed("native review stream did not close");
 			stdout.destroy();
+			stderr?.destroy();
 		}
 		await stopping;
 		clear();
 		if (exit.timedOut && st.stop === null) st.stop = "limit:wall";
-		const refusal = st.id === null ? "no native thread identity" : null;
+		const refusal = unsettled(exit);
 		const clean = st.stop === null && refusal === null;
 		return {
 			sessionId: st.id,
 			model: null,
 			effort: null,
 			acknowledged: null,
+			acceptedOutputBytes,
 			exit: stopFailed ? { ...exit, stopError: "native review stop failed" } : exit,
 			usage: reviewMeasures(null, null, "Codex exec stream", clean),
 			text: null,

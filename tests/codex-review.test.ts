@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 /** Runs the fixture directly on the launch's key-by-key environment plus the slot variable; a stop is TERM, then KILL. */
-function fixtureSpawner(slot: string, graceMs: number) {
+function fixtureSpawner(slot: string, graceMs: number, backendWallMs?: number) {
 	const seen = { specs: [] as SpawnSpec[], term: 0, kill: 0 };
 	const spawner: Spawner = (spec) => {
 		seen.specs.push(spec);
@@ -190,9 +190,19 @@ function fixtureSpawner(slot: string, graceMs: number) {
 			})();
 			return stopping;
 		};
+		// A card backend holds its own wall clock and reports the stop it made as a timeout.
+		let timedOut = false;
+		const wall =
+			backendWallMs === undefined
+				? undefined
+				: setTimeout(() => {
+						timedOut = true;
+						void stop();
+					}, backendWallMs);
 		const done = exit.then(async (fields) => {
+			clearTimeout(wall);
 			await stopping;
-			return { ...fields, timedOut: false, stopped };
+			return { ...fields, timedOut, stopped };
 		});
 		return { unit: spec.unit, child, done, stop };
 	};
@@ -201,6 +211,7 @@ function fixtureSpawner(slot: string, graceMs: number) {
 
 type Options = {
 	wallMs?: number;
+	backendWallMs?: number;
 	maxOutputBytes?: number;
 	graceMs?: number;
 	expectAttempts?: Record<string, ConfinementAttempt> | null;
@@ -243,7 +254,7 @@ function setup(scenario: string, options: Options = {}) {
 	const bytes = Buffer.from("packet Ω ".repeat(2_000));
 	const graceMs = options.graceMs ?? 200;
 	const wallMs = options.wallMs ?? 10_000;
-	const { spawner, seen } = fixtureSpawner(slot, graceMs);
+	const { spawner, seen } = fixtureSpawner(slot, graceMs, options.backendWallMs);
 	const controller = new AbortController();
 	const attempt = createAttempt(tmpDir(), {});
 	const input: CardLaunch = {
@@ -450,5 +461,77 @@ describe("Codex review launch and thread identity", () => {
 		const { result, progress } = await run("lost-ack", { wallMs: 300 });
 		expect(result).toMatchObject({ stop: "limit:wall", sessionId: null, text: null });
 		expect(progress).toEqual([]);
+	});
+});
+
+describe("Codex review turn and events", () => {
+	it("second turn.started stops limit:turns", async () => {
+		const { result, thread } = await run("turns");
+		expect(result).toMatchObject({ stop: "limit:turns", text: null, sessionId: thread() });
+	});
+
+	it.each([
+		["missing turn.completed with exit 0", "missing-turn-completed", "exit without turn.completed"],
+		["duplicate turn.completed", "duplicate-turn-completed", "second turn.completed"],
+		["an event after turn.completed", "event-after-turn", "event after turn.completed"],
+		["turn.completed before turn.started", "completed-before-turn", "turn.completed outside a turn"],
+		["an unlisted event type", "unlisted-event", "unlisted event type"],
+		["a malformed frame", "malformed", "malformed event"],
+		["a frame without a type", "untyped", "event without a type"],
+		["a frame that is not UTF-8", "not-utf8", "output is not UTF-8"],
+		["a truncated frame", "truncated", "truncated event"],
+		["an item before turn.started", "item-before-turn", "item outside its turn"],
+		["a verdict item before turn.started followed by an empty turn", "verdict-before-turn", "item outside its turn"],
+	])("%s is incompatible", async (_case, scenario, what) => {
+		const { result, thread } = await run(scenario);
+		expect(result).toMatchObject({ ...incompatible(what), sessionId: thread() });
+	});
+
+	it("a frame over the frame bound is incompatible", async () => {
+		const { result } = await run("long-frame", { maxOutputBytes: 4 * 1024 * 1024 });
+		expect(result).toMatchObject(incompatible("frame exceeds its bound"));
+	});
+
+	it.each([
+		["turn.failed", "turn-failed", "native turn failed"],
+		["error", "error-event", "native review reported an error"],
+	])("a %s event stops errored and yields no verdict", async (_event, scenario, detail) => {
+		const { result } = await run(scenario);
+		expect(result).toMatchObject({ stop: "errored", text: null, detail });
+	});
+
+	it("non-zero exit after a completed turn stops errored", async () => {
+		const { result, thread } = await run("bad-exit");
+		expect(result).toMatchObject({
+			stop: "errored",
+			text: null,
+			detail: "native review did not exit cleanly",
+			sessionId: thread(),
+			exit: { code: 1 },
+		});
+	});
+
+	it("non-zero exit before turn.completed stops errored", async () => {
+		const { result } = await run("exit-mid-turn");
+		expect(result).toMatchObject({
+			stop: "errored",
+			text: null,
+			detail: "native review exited before its turn completed",
+			exit: { code: 1 },
+		});
+	});
+
+	it("a wall stop made by the backend alone stops limit:wall", async () => {
+		const { result } = await run("lost-ack", { backendWallMs: 300 });
+		expect(result).toMatchObject({ stop: "limit:wall", sessionId: null, text: null, exit: { timedOut: true } });
+	});
+
+	it("combined output over the cap including stderr stops limit:output", async () => {
+		// The fixture's stderr alone stays under this cap; only stdout and stderr together pass it.
+		const cap = 300 * 1024 + 64;
+		const { result } = await run("output", { maxOutputBytes: cap });
+		expect(result).toMatchObject({ stop: "limit:output", text: null });
+		expect(result.acceptedOutputBytes).toBeGreaterThan(300 * 1024 - 64 * 1024);
+		expect(result.acceptedOutputBytes).toBeLessThanOrEqual(cap);
 	});
 });

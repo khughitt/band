@@ -51,7 +51,12 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 
 	type Frame = Record<string, unknown>;
 	// A step is a frame written as one JSON line, or an operation on the process.
-	type Step = Frame | ["raw", string] | ["stderr", number] | ["exit", number] | ["hang", "term" | "ignore" | "marker"];
+	type Step =
+		| Frame
+		| ["raw", string | Buffer]
+		| ["stderr", number]
+		| ["exit", number]
+		| ["hang", "term" | "ignore" | "marker"];
 	const item = (kind: "started" | "updated" | "completed", details: Frame, id = "item_0"): Frame => ({
 		type: `item.${kind}`,
 		item: { id, ...details },
@@ -84,6 +89,37 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		"duplicate-thread": [started, started, turn, ...close],
 		"contradictory-id": [started, { ...turn, thread_id: randomUUID() }, ...close],
 		"event-before-id": [turn, started, ...close],
+		turns: [...open, ...close, turn],
+		"missing-turn-completed": [...open, answer],
+		"duplicate-turn-completed": [...open, ...close, completed(usage)],
+		"event-after-turn": [...open, ...close, item("completed", { type: "reasoning", text: "late" })],
+		"completed-before-turn": [started, completed(usage)],
+		"turn-failed": [...open, answer, { type: "turn.failed", error: { message: "usage limit reached" } }],
+		"error-event": [...open, answer, { type: "error", message: "stream disconnected" }, completed(usage)],
+		"unlisted-event": [...open, { type: "turn.aborted" }, ...close],
+		malformed: [...open, ["raw", "{not-json}\n"], ...close],
+		untyped: [...open, ["raw", '{"item":{}}\n'], ...close],
+		"not-utf8": [
+			// One write, so the frames ahead of the bad byte reach the reader in the same chunk.
+			[
+				"raw",
+				Buffer.concat([
+					Buffer.from(
+						`${open.map((frame) => JSON.stringify(frame)).join("\n")}\n{"type":"item.started","item":{"id":"`,
+					),
+					Buffer.from([0xff]),
+					Buffer.from('","type":"reasoning"}}\n'),
+				]),
+			],
+			...close,
+		],
+		"long-frame": [...open, ["raw", `${JSON.stringify(message("x".repeat(1_100_000), "commentary"))}\n`], ...close],
+		truncated: [...open, ...close, ["raw", '{"type":"item.comp']],
+		"bad-exit": [...open, ...close, ["exit", 1]],
+		"exit-mid-turn": [...open, answer, ["exit", 1]],
+		output: [...open, ...close, ["stderr", 300 * 1024]],
+		"item-before-turn": [started, item("completed", { type: "reasoning", text: "early" }), turn, ...close],
+		"verdict-before-turn": [started, answer, turn, completed(usage)],
 	};
 	const script = scripts[scenario];
 	if (!script) throw Error("unknown fixture scenario");
