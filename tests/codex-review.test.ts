@@ -159,7 +159,7 @@ afterEach(() => {
 
 /** Runs the fixture directly on the launch's key-by-key environment plus the slot variable; a stop is TERM, then KILL. */
 function fixtureSpawner(slot: string, graceMs: number, backendWallMs?: number) {
-	const seen = { specs: [] as SpawnSpec[], term: 0, kill: 0 };
+	const seen = { specs: [] as SpawnSpec[], stops: 0, term: 0, kill: 0 };
 	const spawner: Spawner = (spec) => {
 		seen.specs.push(spec);
 		const child = spawn(process.execPath, spec.argv, {
@@ -179,6 +179,7 @@ function fixtureSpawner(slot: string, graceMs: number, backendWallMs?: number) {
 			}),
 		);
 		const stop = () => {
+			seen.stops++;
 			stopping ??= (async () => {
 				if (exited) return;
 				stopped = true;
@@ -705,5 +706,72 @@ describe("Codex review usage", () => {
 	it("usage of a run that did not settle is a lower bound", async () => {
 		const { result } = await run("bad-exit");
 		expect(result.usage.tokens).toMatchObject({ value: 18, completeness: "lower-bound" });
+	});
+});
+
+describe("Codex review cancellation", () => {
+	const cancel = (scenario: string, options: Options = {}) =>
+		run(scenario, options, async ({ slot, controller, stop, seen }) => {
+			await ready(slot);
+			controller.abort();
+			await Promise.all([stop(), stop()]);
+			// The cancel itself ended the child: a later wall stop would be counted here as none.
+			expect(seen.stops).toBe(1);
+		});
+
+	it("TERM then natural exit stops cancelled", async () => {
+		const { result, seen, thread } = await cancel("wall");
+		expect(result).toMatchObject({
+			stop: "cancelled",
+			text: null,
+			sessionId: thread(),
+			acknowledged: null,
+			exit: { code: null, signal: "SIGTERM", stopped: true },
+		});
+		expect(result.usage.tokens.completeness).toBe("unknown");
+		expect(seen).toMatchObject({ stops: 1, term: 1, kill: 0 });
+	});
+
+	it("TERM ignored then escalation stops cancelled", async () => {
+		const { result, seen, thread } = await cancel("term-ignored", { graceMs: 150 });
+		expect(result).toMatchObject({
+			stop: "cancelled",
+			text: null,
+			sessionId: thread(),
+			acknowledged: null,
+			exit: { code: null, signal: "SIGKILL", stopped: true },
+		});
+		expect(seen).toMatchObject({ stops: 1, term: 1, kill: 1 });
+	});
+
+	it("the fixture's own marker sets acknowledged", async () => {
+		const { result, seen } = await cancel("cancel");
+		expect(result).toMatchObject({ stop: "cancelled", text: null, acknowledged: true, exit: { code: 143 } });
+		expect(seen).toMatchObject({ stops: 1, term: 1, kill: 0 });
+	});
+
+	it("a marker that names another thread leaves acknowledged null", async () => {
+		const { result } = await cancel("cancel-foreign");
+		expect(result).toMatchObject({ stop: "cancelled", acknowledged: null, exit: { code: 143 } });
+	});
+
+	it("a marker after a wall stop leaves acknowledged null", async () => {
+		const { result } = await run("cancel", { wallMs: 1_500 });
+		expect(result).toMatchObject({ stop: "limit:wall", acknowledged: null });
+	});
+
+	it("a review that settles before the cancel is reported settled", async () => {
+		const f = setup("success");
+		try {
+			const started = await startCodexReview(f.input, f.onProgress);
+			if (!started.ok) throw new Error(started.detail);
+			const result = await started.value.done;
+			f.controller.abort();
+			await started.value.stop();
+			expect(result).toMatchObject({ stop: "settled", detail: null, exit: { code: 0, stopped: false } });
+			expect(f.seen.stops).toBe(0);
+		} finally {
+			f.attempt.lock.release();
+		}
 	});
 });

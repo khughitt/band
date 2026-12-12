@@ -56,7 +56,7 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		| ["raw", string | Buffer]
 		| ["stderr", number]
 		| ["exit", number]
-		| ["hang", "term" | "ignore" | "marker"];
+		| ["hang", "term" | "ignore" | "marker" | "foreign-marker"];
 	const item = (kind: "started" | "updated" | "completed", details: Frame, id = "item_0"): Frame => ({
 		type: `item.${kind}`,
 		item: { id, ...details },
@@ -213,6 +213,10 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 			}),
 		],
 		"usage-minimal": [...open, answer, completed({ input_tokens: 11, output_tokens: 7 })],
+		wall: [...open, ["hang", "term"]],
+		"term-ignored": [...open, ["hang", "ignore"]],
+		cancel: [...open, ["hang", "marker"]],
+		"cancel-foreign": [...open, ["hang", "foreign-marker"]],
 		unphased: [...open, message(verdict), completed(usage)],
 		progress: [
 			...open,
@@ -232,12 +236,12 @@ if (args.length === 2 && args[0] === "login" && args[1] === "status") {
 		else if (step[0] === "exit") process.exitCode = step[1];
 		else {
 			if (step[1] === "ignore") process.on("SIGTERM", () => {});
-			if (step[1] === "marker")
+			if (step[1] === "marker" || step[1] === "foreign-marker") {
+				const marker = { type: "band-fixture-cancelled", thread_id: step[1] === "marker" ? thread : randomUUID() };
 				process.once("SIGTERM", () => {
-					process.stdout.write(`${JSON.stringify({ type: "band-fixture-cancelled", thread_id: thread })}\n`, () =>
-						process.exit(143),
-					);
+					process.stdout.write(`${JSON.stringify(marker)}\n`, () => process.exit(143));
 				});
+			}
 			save("ready", "waiting for a signal");
 			await waitForSignal();
 		}

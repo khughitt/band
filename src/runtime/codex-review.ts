@@ -173,13 +173,17 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 	let running: Running | undefined;
 	let stopping: Promise<void> | undefined;
 	let stopFailed = false;
-	// The first stop wins, and every stop ends the owned child.
+	let finished = false;
+	let cancelStarted = 0;
+	let acknowledged = false;
+	// The first stop wins, and every stop ends the owned child. A review that already settled is left as it is.
 	const halt = (why: SessionStop, detail: string | null = null) => {
-		if (st.stop === null) {
+		if (!finished && st.stop === null) {
 			st.stop = why;
 			st.detail = detail;
+			if (why === "cancelled") cancelStarted = performance.now();
 		}
-		if (running)
+		if (!finished && running)
 			stopping ??= running.stop().catch(() => {
 				stopFailed = true;
 			});
@@ -268,8 +272,19 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 		const phased = st.messages.some((message) => message.phase !== null);
 		return last.phase === "final_answer" || !phased ? last.text : null;
 	};
+	// No native acknowledgement exists, so after a cancel only the fixture's own marker is read, within the grace.
+	const acknowledge = (line: string) => {
+		try {
+			const record = object(JSON.parse(line));
+			if (record?.type === "band-fixture-cancelled" && st.id !== null && record.thread_id === st.id)
+				acknowledged = true;
+		} catch {}
+	};
 	const event = (line: string) => {
-		if (st.stop !== null) return;
+		if (st.stop !== null) {
+			if (st.stop === "cancelled" && performance.now() - cancelStarted <= cardLimits.graceMs) acknowledge(line);
+			return;
+		}
 		let record: Fields | null;
 		try {
 			record = object(JSON.parse(line));
@@ -402,6 +417,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			stderr?.destroy();
 		}
 		await stopping;
+		finished = true;
 		clear();
 		if (exit.timedOut && st.stop === null) st.stop = "limit:wall";
 		const refusal = unsettled(exit);
@@ -410,7 +426,7 @@ export const startCodexReview: ReviewRunner<CardLaunch> = async (input, progress
 			sessionId: st.id,
 			model: null,
 			effort: null,
-			acknowledged: null,
+			acknowledged: acknowledged ? true : null,
 			acceptedOutputBytes,
 			codexCard: {
 				items: st.items,
