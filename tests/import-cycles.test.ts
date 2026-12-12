@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -11,33 +12,37 @@ function collectTsFiles(dir: string): string[] {
 		const full = resolve(dir, entry);
 		const st = statSync(full);
 		if (st.isDirectory()) files.push(...collectTsFiles(full));
-		else if (entry.endsWith(".ts")) files.push(full);
+		else if (/\.(?:c|m)?ts$/.test(entry)) files.push(full);
 	}
 	return files.sort();
 }
 
-function resolveRelativeTarget(fromFile: string, specifier: string): string | null {
+function resolveRelativeTarget(root: string, fromFile: string, specifier: string): string | null {
 	if (!specifier.startsWith(".")) return null;
 	let target = resolve(dirname(fromFile), specifier);
 	if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) target = resolve(target, "index.ts");
-	if (!statSync(target, { throwIfNoEntry: false })?.isFile()) return null;
-	const rel = relative(srcRoot, target).replaceAll("\\", "/");
+	if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
+		const mapped = target.replace(/\.([cm])?js$/, ".$1ts");
+		if (mapped !== target && statSync(mapped, { throwIfNoEntry: false })?.isFile()) target = mapped;
+		else return null;
+	}
+	const rel = relative(root, target).replaceAll("\\", "/");
 	return rel.startsWith("..") ? null : rel;
 }
 
-function readImportGraphs(): { valueAdj: Map<string, string[]>; allAdj: Map<string, string[]> } {
-	const files = collectTsFiles(srcRoot);
+function readImportGraphs(root = srcRoot): { valueAdj: Map<string, string[]>; allAdj: Map<string, string[]> } {
+	const files = collectTsFiles(root);
 	const valueAdj = new Map<string, string[]>();
 	const allAdj = new Map<string, string[]>();
 
 	for (const file of files) {
-		const rel = relative(srcRoot, file).replaceAll("\\", "/");
+		const rel = relative(root, file).replaceAll("\\", "/");
 		const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
 		const valueDeps = new Set<string>();
 		const allDeps = new Set<string>();
 
 		const record = (specifier: string, isTypeOnly: boolean) => {
-			const target = resolveRelativeTarget(file, specifier);
+			const target = resolveRelativeTarget(root, file, specifier);
 			if (!target) return;
 			allDeps.add(target);
 			if (!isTypeOnly) valueDeps.add(target);
@@ -45,31 +50,23 @@ function readImportGraphs(): { valueAdj: Map<string, string[]>; allAdj: Map<stri
 
 		const visit = (node: ts.Node) => {
 			if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-				const clause = node.importClause;
-				const isTypeOnly = Boolean(
-					clause &&
-						(clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
-							(!clause.name &&
-								clause.namedBindings &&
-								ts.isNamedImports(clause.namedBindings) &&
-								clause.namedBindings.elements.length > 0 &&
-								clause.namedBindings.elements.every((el) => el.isTypeOnly))),
-				);
+				// Under Node >= 26 type-stripping, only declaration-level `import type` is erased at runtime.
+				const isTypeOnly = node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword;
 				record(node.moduleSpecifier.text, isTypeOnly);
 			} else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-				const isTypeOnly = Boolean(
-					node.isTypeOnly ||
-						(node.exportClause &&
-							ts.isNamedExports(node.exportClause) &&
-							node.exportClause.elements.length > 0 &&
-							node.exportClause.elements.every((el) => el.isTypeOnly)),
-				);
-				record(node.moduleSpecifier.text, isTypeOnly);
+				// Under Node >= 26 type-stripping, only declaration-level `export type` is erased at runtime.
+				record(node.moduleSpecifier.text, Boolean(node.isTypeOnly));
+			} else if (
+				ts.isImportTypeNode(node) &&
+				ts.isLiteralTypeNode(node.argument) &&
+				ts.isStringLiteralLike(node.argument.literal)
+			) {
+				record(node.argument.literal.text, true);
 			} else if (
 				ts.isCallExpression(node) &&
 				node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-				node.arguments.length === 1 &&
-				ts.isStringLiteral(node.arguments[0])
+				node.arguments.length >= 1 &&
+				ts.isStringLiteralLike(node.arguments[0])
 			) {
 				record(node.arguments[0].text, false);
 			}
@@ -145,5 +142,29 @@ describe("src/ import graph acyclicity", () => {
 			file.startsWith("review-card/");
 		const guardedCycles = stronglyConnectedComponents(allAdj).filter((scc) => scc.some(guarded));
 		expect(guardedCycles).toEqual([]);
+	});
+
+	it("catches ImportTypeNode, 2-arg dynamic import(), NodeNext .js specifiers, and inline all-type named edges", () => {
+		const dir = mkdtempSync(join(tmpdir(), "band-import-cycles-"));
+		try {
+			writeFileSync(join(dir, "a.ts"), 'export type T = import("./b.ts").U;\n');
+			writeFileSync(join(dir, "b.ts"), 'import type { T } from "./a.js";\nexport type U = T;\n');
+			writeFileSync(join(dir, "c.ts"), 'export const load = () => import("./d.ts", {});\n');
+			writeFileSync(join(dir, "d.ts"), 'import { type X } from "./c.ts";\nexport type Y = X;\n');
+			writeFileSync(join(dir, "e.ts"), 'export { type Z } from "./f.js";\n');
+			writeFileSync(join(dir, "f.ts"), 'export { type W } from "./e.ts";\n');
+			const { valueAdj, allAdj } = readImportGraphs(dir);
+			expect(stronglyConnectedComponents(valueAdj)).toEqual([
+				["c.ts", "d.ts"],
+				["e.ts", "f.ts"],
+			]);
+			expect(stronglyConnectedComponents(allAdj)).toEqual([
+				["a.ts", "b.ts"],
+				["c.ts", "d.ts"],
+				["e.ts", "f.ts"],
+			]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
