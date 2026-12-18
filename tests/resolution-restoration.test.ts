@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
+import { resolveMain } from "../src/commands/resolve.ts";
 import {
 	type Decision,
 	activeDecisions,
@@ -10,7 +11,7 @@ import {
 	projectResolution,
 	verifyEvidenceRestoration,
 } from "../src/resolution.ts";
-import { readResolution, resolveMain } from "../src/resolve.ts";
+import { readResolution } from "../src/resolve.ts";
 import { bandRun } from "../src/run.ts";
 import { workflow } from "./helpers/resolution-run.ts";
 import { decisionFixture } from "./helpers/resolution.ts";

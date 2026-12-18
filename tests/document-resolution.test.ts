@@ -7,13 +7,14 @@ import { readRequest } from "../src/adapters/tasks/request.ts";
 import { noteCursor, readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
 import { revisionUnitName } from "../src/admission/index.ts";
 import { createAttempt, isDocumentAttempt } from "../src/attempts.ts";
+import { type ResolveMainDeps, resolveMain } from "../src/commands/resolve.ts";
 import { type Kind, loadKind } from "../src/config.ts";
 import { type Proposal, type SealedInput, freezeInput, proposalDocument } from "../src/curation/index.ts";
 import { readDocument, sealFile } from "../src/document.ts";
 import type { DocumentSubject, Subject } from "../src/frozen-subject.ts";
 import { canonicalJson } from "../src/request.ts";
 import { type Decision, activeDecisions, terminalSubject } from "../src/resolution.ts";
-import { type ResolutionReport, type ResolveMainDeps, readResolution, resolveMain } from "../src/resolve.ts";
+import { type ResolutionReport, readResolution } from "../src/resolve.ts";
 import type { Finding } from "../src/review.ts";
 import {
 	projectRounds,
