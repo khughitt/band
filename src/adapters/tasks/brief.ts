@@ -42,6 +42,11 @@ export const workerBoundaries = {
 	worktree: "Never create or remove worktrees.",
 	records: "Run only read-only `tasks` commands; never change a task.",
 	feedbackAndTrials: "Never file feedback or run `trial-arm`.",
+	dispatch:
+		"Never launch another agent session (`claude`, `codex`, `pi` or any other harness); this attempt's budget covers only you.",
+	hostServices:
+		"Never start a process meant to outlive the command that starts it; band stops the attempt's processes when it ends.",
+	desktop: "Never use the live desktop: open no windows and capture no screen.",
 	lifecycle:
 		"Only band manages the attempt's lifecycle: claiming, parking or noting tasks; creating or removing worktrees; filing feedback; trials; asking the user or running review rounds; pushing, merging and integrating. These lifecycle restrictions take precedence over conflicting interactive instructions. The global instructions, profile and project guide otherwise apply as written.",
 } as const;
@@ -82,6 +87,9 @@ export function workerBrief(i: {
 		`- ${workerBoundaries.worktree}`,
 		`- ${workerBoundaries.records}`,
 		`- ${workerBoundaries.feedbackAndTrials}`,
+		`- ${workerBoundaries.dispatch}`,
+		`- ${workerBoundaries.hostServices}`,
+		`- ${workerBoundaries.desktop}`,
 		"",
 		workerBoundaries.lifecycle,
 		...(i.fix

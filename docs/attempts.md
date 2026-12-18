@@ -421,7 +421,9 @@ and tasks configuration, the policy, `~/.pi/agent`) and enters `working`.
   run by the launcher `tasks resolve lore --json` locates) when the kind asks for
   `profile`, a fix retry's details, and the rules: commit on the
   branch without AI attribution; never push, merge, or create or remove worktrees; run
-  only read-only `tasks` commands.
+  only read-only `tasks` commands; never file feedback or run `trial-arm`; never launch
+  another agent session; never start a process meant to outlive the command that starts
+  it; never use the live desktop.
 - pi runs over RPC in the worktree, in a user scope, with the granted model, thinking
   level and tools. The scope's hard timeout is the wall budget plus twice the 10 s grace.
 - Before the prompt, band compares pi's selected model with the grant and, with a dollar

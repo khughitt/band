@@ -180,6 +180,9 @@ export async function workerContext(i: {
 		{ duty: "task-records", source: b.records },
 		{ duty: "file-feedback", source: b.feedbackAndTrials },
 		{ duty: "trials", source: b.feedbackAndTrials },
+		{ duty: "dispatch", source: b.dispatch },
+		{ duty: "host-services", source: b.hostServices },
+		{ duty: "desktop", source: b.desktop },
 		{ duty: "ask-user", source: b.lifecycle },
 		{ duty: "run-reviews", source: b.lifecycle },
 	];

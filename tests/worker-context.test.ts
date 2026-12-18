@@ -67,7 +67,10 @@ it("declares only matching HQ observations and duties that the actual brief rese
 	});
 	expect(ctx.duties.withheld.map((entry) => entry.duty).sort()).toEqual([
 		"ask-user",
+		"desktop",
+		"dispatch",
 		"file-feedback",
+		"host-services",
 		"integrate",
 		"run-reviews",
 		"task-records",
