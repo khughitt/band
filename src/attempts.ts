@@ -7,6 +7,9 @@ import { type LockHandle, tryLock } from "./lock.ts";
 
 export type AttemptState = "preparing" | "working" | "verifying" | "reviewing" | "reporting" | "recovering" | "ended";
 
+/** The outcome an attempt's `verdict` event records. */
+export type VerdictOutcome = "incomplete" | "passed" | "not-passed";
+
 export interface RunnerIdentity {
 	pid: number;
 	startTicks: string;

@@ -2,7 +2,7 @@
 import type { BandEvent } from "../events.ts";
 import type { RevisionGrant } from "../grant.ts";
 import { unitName } from "../scopes.ts";
-import type { EvidenceRef, ReservationRef } from "./journal.ts";
+import type { EvidenceRef, ReservationRef } from "./reference.ts";
 
 export type RevisionSlotName = "producer" | "reviewer";
 

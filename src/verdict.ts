@@ -1,12 +1,12 @@
 import type { Change } from "./adapters/tasks/change.ts";
+import type { VerdictOutcome } from "./attempts.ts";
 import type { ReviewResult } from "./review.ts";
 import type { SessionStop } from "./runtime/index.ts";
 import type { Exit } from "./scopes.ts";
 import { countLevels } from "./severity.ts";
 
-export type Outcome = "incomplete" | "passed" | "not-passed";
 export interface Verdict {
-	outcome: Outcome;
+	outcome: VerdictOutcome;
 	reasons: string[];
 	judges: string[];
 }

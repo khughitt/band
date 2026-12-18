@@ -2,11 +2,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Attempt } from "../../attempts.ts";
+import type { Decision } from "../../decision.ts";
 import { which } from "../../environment.ts";
 import type { Result } from "../../frozen-subject.ts";
 import { shortId } from "../../ids.ts";
 import { canonicalJson } from "../../request.ts";
-import type { Decision } from "../../resolution.ts";
 import { type Exit, type Spawner, startInScope } from "../../scopes.ts";
 import type { Run } from "../../tasks-cli.ts";
 

@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AttemptSummary } from "../src/attempts.ts";
+import type { Decision, IntegrationObservation } from "../src/decision.ts";
 import type { Subject } from "../src/frozen-subject.ts";
 import { kindDigest } from "../src/grant.ts";
 import { canonicalJson } from "../src/request.ts";
 import { validateDecision } from "../src/resolution-validation.ts";
 import * as resolution from "../src/resolution.ts";
-import { type Decision, decisionDigest, parseDecision, projectResolution, touched } from "../src/resolution.ts";
+import { decisionDigest, parseDecision, projectResolution, touched } from "../src/resolution.ts";
 import {
 	ATTEMPT,
 	COMMIT,
@@ -828,7 +829,7 @@ it("does not release accepted capacity for a positive observation missing immuta
 describe("positive integration proof validation", () => {
 	const states = ["observed-ancestry", "confirmed-mapping", "included-via-fix"] as const;
 	const destination = { repository: "repo:fixture", ref: "refs/heads/main", commit: COMMIT };
-	const invalidProofs: [string, Partial<resolution.IntegrationObservation>][] = [
+	const invalidProofs: [string, Partial<IntegrationObservation>][] = [
 		["missing destination", { destination: null }],
 		["empty repository", { destination: { ...destination, repository: "" } }],
 		["empty destination ref", { destination: { ...destination, ref: "" } }],
@@ -849,7 +850,7 @@ describe("positive integration proof validation", () => {
 		["empty after", { after: "" }],
 		["abbreviated after", { after: "abcd" }],
 	];
-	const validObservation = (state: (typeof states)[number]): resolution.IntegrationObservation => ({
+	const validObservation = (state: (typeof states)[number]): IntegrationObservation => ({
 		...observationFixture(),
 		state,
 		before: state === "observed-ancestry" ? null : COMMIT,

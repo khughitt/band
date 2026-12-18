@@ -2,7 +2,7 @@
 // verification, the person's steps from binding to the tree through file shapes, and what each output records):
 // the person's blind scores, their adjudication of the reviewer, and each output's final state.
 // Pure: no git, no file I/O, no clock.
-import type { Finding, Unverified } from "../../src/review.ts";
+import type { Finding, Unverified } from "../../src/findings.ts";
 import { LEVELS, type Level, type LevelCounts, countLevels, isBlocking } from "../../src/severity.ts";
 import { type AttemptRecord, reviewRecord, summarize } from "./records.ts";
 

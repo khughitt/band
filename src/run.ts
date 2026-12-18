@@ -38,6 +38,7 @@ import {
 	recheckInput,
 	revisionDocumentAttempt,
 } from "./curation/index.ts";
+import type { Decision, DecisionRef, FixDetails, SourceId } from "./decision.ts";
 import { bandEnv, insideScope, which, workEnv, writeTasksShim } from "./environment.ts";
 import type { FactEntry } from "./facts.ts";
 import type { Issue } from "./frozen-subject.ts";
@@ -52,12 +53,8 @@ import { messageOf, reportTerminalAttempt } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
 import { consumeRetry, tryItemLock } from "./resolution-store.ts";
 import {
-	type Decision,
-	type DecisionRef,
-	type FixDetails,
 	type Resolution,
 	type ResolutionInput,
-	type SourceId,
 	checkClaimedAdmission,
 	checkRetry,
 	classifyRetryReasons,

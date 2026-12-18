@@ -1,8 +1,9 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { createAttempt } from "../attempts.ts";
+import { parseReview } from "../findings.ts";
 import { canonicalJson } from "../request.ts";
-import { parseReview, runRoutedReview } from "../review.ts";
+import { runRoutedReview } from "../review.ts";
 import {
 	type CardLaunch,
 	type ConfinementAttempt,

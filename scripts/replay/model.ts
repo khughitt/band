@@ -80,8 +80,8 @@ export function atomicWrite(path: string, content: string): void {
 export type ParsedReply =
 	| {
 			ok: true;
-			findings: import("../../src/review.ts").Finding[];
-			unverified: import("../../src/review.ts").Unverified[];
+			findings: import("../../src/findings.ts").Finding[];
+			unverified: import("../../src/findings.ts").Unverified[];
 			verdict: string;
 	  }
 	| { ok: false; detail: string };

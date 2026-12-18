@@ -1,11 +1,11 @@
 import { join } from "node:path";
-import { projectSnapshot } from "./adapters/tasks/snapshot.ts";
+import { type ProjectSnapshot, projectSnapshot } from "./adapters/tasks/snapshot.ts";
 import { admissionView, beginAdmissionScan } from "./admission/index.ts";
 import { readAttemptSummaries } from "./attempts.ts";
 import { loadPolicy, loadTaskKinds } from "./config.ts";
 import { bandEnv } from "./environment.ts";
 import { readResolutions } from "./resolve.ts";
-import { type ProjectSnapshot, type SweepReport, buildReport, exitStatus, reviewCapacity } from "./sweep.ts";
+import { type SweepReport, buildReport, exitStatus, reviewCapacity } from "./sweep.ts";
 import { TasksCli, runCommand } from "./tasks-cli.ts";
 
 export class SweepUsageError extends Error {}

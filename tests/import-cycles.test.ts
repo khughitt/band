@@ -130,21 +130,9 @@ describe("src/ import graph acyclicity", () => {
 		expect(stronglyConnectedComponents(valueAdj)).toEqual([]);
 	});
 
-	it("has zero import cycles (including type-only) involving config, local, resolve, frozen-evidence, change-attempt, snapshot, request, external-registration, or review-card", () => {
+	it("has zero import cycles across src/, type-only imports included", () => {
 		const { allAdj } = readImportGraphs();
-		const guarded = (file: string) =>
-			file === "config.ts" ||
-			file === "local.ts" ||
-			file === "external-registration.ts" ||
-			file === "resolve.ts" ||
-			file === "commands/resolve.ts" ||
-			file === "frozen-evidence.ts" ||
-			file === "change-attempt.ts" ||
-			file === "adapters/tasks/snapshot.ts" ||
-			file === "adapters/tasks/request.ts" ||
-			file.startsWith("review-card/");
-		const guardedCycles = stronglyConnectedComponents(allAdj).filter((scc) => scc.some(guarded));
-		expect(guardedCycles).toEqual([]);
+		expect(stronglyConnectedComponents(allAdj)).toEqual([]);
 	});
 
 	it("catches ImportTypeNode, 2-arg dynamic import(), NodeNext .js specifiers, and inline all-type named edges", () => {

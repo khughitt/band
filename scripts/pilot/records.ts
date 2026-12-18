@@ -2,7 +2,8 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { type BandEvent, EventLog } from "../../src/events.ts";
-import { type Finding, type Unverified, checksStatus } from "../../src/review.ts";
+import type { Finding, Unverified } from "../../src/findings.ts";
+import { checksStatus } from "../../src/review.ts";
 import type { Exit } from "../../src/scopes.ts";
 import { type LevelCounts, countLevels, storedLevel } from "../../src/severity.ts";
 import { checkFailure } from "../../src/verdict.ts";

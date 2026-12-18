@@ -12,8 +12,8 @@ import {
 	writeSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { SourceId } from "./decision.ts";
 import type { DocumentSubject } from "./frozen-subject.ts";
-import type { SourceId } from "./resolution.ts";
 
 /** What every attempt-owned document states about where it came from: its format, attempt, request and input. */
 export interface DocumentEnvelope {

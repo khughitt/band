@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { FixDetails } from "../../resolution.ts";
+import type { FixDetails } from "../../decision.ts";
 
 /** A line opening another labelled field (`Where:`), which ends a Done: block. */
 const LABEL = /^[A-Z][\w-]*:(\s|$)/;

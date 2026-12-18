@@ -2,9 +2,10 @@ import { chmodSync, existsSync, rmSync, symlinkSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkFreshness, checkNoIntegration, observeIntegration } from "../src/adapters/tasks/integration.ts";
+import type { Decision } from "../src/decision.ts";
 import type { Subject } from "../src/frozen-subject.ts";
 import { observationDigest, validateContinuation } from "../src/resolution.ts";
-import { type Decision, projectResolution } from "../src/resolution.ts";
+import { projectResolution } from "../src/resolution.ts";
 import { ATTEMPT, NEXT_ATTEMPT, decisionFixture, inputFixture, integrationFixture } from "./helpers/resolution.ts";
 
 type Fixture = Awaited<ReturnType<typeof integrationFixture>>;
@@ -487,11 +488,11 @@ describe("continuation after historical integration", () => {
 			continuation,
 			input: {
 				source,
-				request: newRequest as import("../src/resolution.ts").RequestBinding,
+				request: newRequest as import("../src/decision.ts").RequestBinding,
 				continuationId: continuation.id,
 				decisions: [continuation] as Decision[],
 				subjects: [a] as Subject[],
-				requests: [{ subject: a, request: oldRequest as import("../src/resolution.ts").RequestBinding }],
+				requests: [{ subject: a, request: oldRequest as import("../src/decision.ts").RequestBinding }],
 				observations,
 			},
 		};

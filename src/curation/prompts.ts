@@ -1,7 +1,7 @@
 /** The curation worker's brief, the reviewer's packet, and whether a prompt fits a qualified context (spec §5–§7). */
 import { instructionMarker } from "../adapters/tasks/brief.ts";
+import type { Finding, Unverified } from "../findings.ts";
 import { canonicalJson } from "../request.ts";
-import type { Finding, Unverified } from "../review.ts";
 
 /** Room for the chat template and Pi's own system prompt, which is under 3 KB at the pinned Pi without tools. */
 export const PROMPT_HEADROOM = 4_096;

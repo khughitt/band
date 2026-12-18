@@ -1,12 +1,13 @@
 /** Verifies the frozen evidence an attempt retained for one subject: its manifest, Git refs, sealed document or terminal log prefix, and the review and checks bound to it. */
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
+import type { SourceId } from "./decision.ts";
 import { ownedBytes, readDocument } from "./document.ts";
 import type { BandEvent } from "./events.ts";
+import { parseReview } from "./findings.ts";
 import type { Issue, Subject } from "./frozen-subject.ts";
 import { canonicalJson } from "./request.ts";
-import { type FrozenEvidence, type SourceId, terminalSubject } from "./resolution.ts";
-import { parseReview } from "./review.ts";
+import { type FrozenEvidence, terminalSubject } from "./resolution.ts";
 import { projectRounds } from "./revision/projection/index.ts";
 import type { Run } from "./tasks-cli.ts";
 

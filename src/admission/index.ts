@@ -34,12 +34,10 @@ export type {
 	Checked,
 	ConsumeRevisionLaunchInput,
 	DrainRevisionLaunchInput,
-	EvidenceRef,
 	Reservation,
-	ReservationRef,
 	ReserveInput,
-	SettlementProof,
 } from "./journal.ts";
+export type { EvidenceRef, ReservationRef, SettlementProof } from "./reference.ts";
 export {
 	revisionUnitName,
 	type RevisionLaunchAllocation,

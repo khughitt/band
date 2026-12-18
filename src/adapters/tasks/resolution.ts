@@ -3,22 +3,19 @@ import { constants } from "node:fs";
 import { mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type {
+	Actor,
+	Decision,
+	DecisionRef,
+	NoteClassification,
+	NoteCursor,
+	RegistrationProof,
+	RegistrationRef,
+	SourceId,
+} from "../../decision.ts";
 import { type Issue, type Result, parseSubject, portable } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import {
-	type Actor,
-	type Decision,
-	type DecisionRef,
-	type NoteClassification,
-	type NoteCursor,
-	type RegistrationProof,
-	type RegistrationRef,
-	type SourceId,
-	activeDecisions,
-	decisionDigest,
-	parseDecision,
-	parseObservationIntent,
-} from "../../resolution.ts";
+import { activeDecisions, decisionDigest, parseDecision, parseObservationIntent } from "../../resolution.ts";
 import type { TaskDetail, TaskNote, TasksCli } from "../../tasks-cli.ts";
 
 export type PublicationValidator = (d: Decision) => Promise<Result<null>>;

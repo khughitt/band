@@ -8,7 +8,7 @@ import {
 	parseAdjudication,
 	parseBlind,
 } from "../scripts/pilot/scoring.ts";
-import type { Finding } from "../src/review.ts";
+import type { Finding } from "../src/findings.ts";
 import type { Level } from "../src/severity.ts";
 
 const AT = "2026-10-18T12:00:00.000Z";

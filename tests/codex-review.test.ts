@@ -6,8 +6,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAttempt } from "../src/attempts.ts";
+import { parseReview } from "../src/findings.ts";
 import { canonicalJson } from "../src/request.ts";
-import { parseReview } from "../src/review.ts";
 import {
 	type CardLaunch,
 	type CodexCardEntry,

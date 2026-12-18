@@ -18,9 +18,9 @@ import {
 import { join } from "node:path";
 import { syncDirectoryEntries } from "../attempts.ts";
 import { loadPolicy } from "../config.ts";
+import type { DecisionRef, RequestBinding, SourceId } from "../decision.ts";
 import { tryLock } from "../lock.ts";
 import { canonicalJson } from "../request.ts";
-import type { DecisionRef, RequestBinding, SourceId } from "../resolution.ts";
 import {
 	type ArtifactAction,
 	type ArtifactDispatch,
@@ -31,6 +31,7 @@ import {
 	artifactReviewHeld,
 } from "./artifact-review.ts";
 import type { AdmissionConfig } from "./policy.ts";
+import type { EvidenceRef, ReservationRef, SettlementProof } from "./reference.ts";
 import {
 	type RevisionDrainEvent,
 	type RevisionJournalSpec,
@@ -49,9 +50,6 @@ import {
 } from "./revision.ts";
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; check: string; detail: string };
-export type EvidenceRef = { record: string; digest: string };
-export type ReservationRef = { namespace: string; attempt: string; sequence: number };
-export type SettlementProof = { execution: EvidenceRef | null; review: EvidenceRef | null };
 type Binding = {
 	attempt: string;
 	source: SourceId;

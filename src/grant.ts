@@ -13,9 +13,9 @@ import {
 	isRevisionKind,
 	producerOf,
 } from "./config.ts";
+import type { RetryConstraints } from "./decision.ts";
 import { isLocal } from "./local.ts";
 import { canonicalJson } from "./request.ts";
-import type { RetryConstraints } from "./resolution.ts";
 
 export interface Overrides {
 	model?: string;

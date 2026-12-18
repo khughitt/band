@@ -278,7 +278,7 @@ describe("readAttemptSummaries", () => {
 		}
 	});
 
-	it("keeps the tasks adapter below consultation and revision projection below consultation and resolution", () => {
+	it("keeps the tasks adapter below consultation, review, verdict and sweep, and revision projection below consultation and resolution", () => {
 		const root = join(import.meta.dirname, "..", "src");
 		const below = [
 			...readdirSync(join(root, "adapters", "tasks")).map((f) => join("adapters", "tasks", f)),
@@ -289,6 +289,7 @@ describe("readAttemptSummaries", () => {
 			const text = readFileSync(join(root, rel), "utf8");
 			expect(text, rel).not.toMatch(/from\s+["'][./]*revision\/(index|consultation)\.ts["']/);
 			expect(text, rel).not.toMatch(/from\s+["']\.\.\/(index|consultation)\.ts["']/);
+			expect(text, rel).not.toMatch(/["'][./]*\/(review|verdict|sweep)\.ts["']/);
 			if (rel.startsWith("revision")) {
 				expect(text, rel).not.toMatch(/adapters\/tasks\//);
 				expect(text, rel).not.toMatch(/^\s*import\s+(?!type\b)[^;]*\bfrom\s+["']\.\.\/\.\.\/resolution\.ts["']/m);

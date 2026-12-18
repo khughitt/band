@@ -23,14 +23,15 @@ import {
 	documentProducerOf,
 	isRevisionKind,
 } from "../config.ts";
+import type { SourceId } from "../decision.ts";
 import { readDocument, sealFile } from "../document.ts";
 import type { BandEvent } from "../events.ts";
+import { isBlockingReview } from "../findings.ts";
 import type { DocumentSubject } from "../frozen-subject.ts";
 import { type Grant, type RevisionGrant, isPiReviewGrant } from "../grant.ts";
 import { type LocalCheck, checkLocalQualification } from "../local.ts";
 import { canonicalJson } from "../request.ts";
-import type { SourceId } from "../resolution.ts";
-import { type ReviewResult, isBlockingReview, reviewEvent, runReview } from "../review.ts";
+import { type ReviewResult, reviewEvent, runReview } from "../review.ts";
 import { projectRounds, reviewEventDigest, revisionRoundPaths } from "../revision/projection/index.ts";
 import { type Checked, REVIEW_THINKING } from "../runtime/index.ts";
 import type { Running, Spawner } from "../scopes.ts";
@@ -541,8 +542,8 @@ export async function revisionDocumentAttempt(i: RevisionAttemptInput): Promise<
 		let r1ContextForRound2: {
 			subject: DocumentSubject;
 			reviewDigest: string;
-			findings: { id: string; finding: import("../review.ts").Finding }[];
-			unverified: { id: string; item: import("../review.ts").Unverified }[];
+			findings: { id: string; finding: import("../findings.ts").Finding }[];
+			unverified: { id: string; item: import("../findings.ts").Unverified }[];
 		} | null = null;
 
 		if (round === 1) {

@@ -4,13 +4,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
 import { resolveMain } from "../src/commands/resolve.ts";
-import {
-	type Decision,
-	activeDecisions,
-	decisionDigest,
-	projectResolution,
-	verifyEvidenceRestoration,
-} from "../src/resolution.ts";
+import type { Decision } from "../src/decision.ts";
+import { activeDecisions, decisionDigest, projectResolution, verifyEvidenceRestoration } from "../src/resolution.ts";
 import { readResolution } from "../src/resolve.ts";
 import { bandRun } from "../src/run.ts";
 import { workflow } from "./helpers/resolution-run.ts";

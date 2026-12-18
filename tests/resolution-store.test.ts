@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publishSourceDecision, readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
 import { createAttempt, openLocked, unfinishedIds } from "../src/attempts.ts";
+import type { Decision } from "../src/decision.ts";
 import { tryLock } from "../src/lock.ts";
 import { recoverOne } from "../src/recovery.ts";
 import {
@@ -12,7 +13,7 @@ import {
 	repairPublication,
 	tryItemLock,
 } from "../src/resolution-store.ts";
-import { type Decision, decisionDigest } from "../src/resolution.ts";
+import { decisionDigest } from "../src/resolution.ts";
 import { attemptProcess } from "./helpers/attempt-process.ts";
 import { ATTEMPT, NEXT_ATTEMPT, decisionFixture } from "./helpers/resolution.ts";
 import { addTask, makeProject } from "./helpers/tasks-project.ts";

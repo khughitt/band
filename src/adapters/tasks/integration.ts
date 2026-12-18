@@ -1,16 +1,9 @@
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { Decision, DecisionRef, IntegrationObservation, SourceId } from "../../decision.ts";
 import type { CodeSubject, Result, Subject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
-import {
-	type Decision,
-	type DecisionRef,
-	type IntegrationObservation,
-	type SourceId,
-	activeDecisions,
-	decisionDigest,
-	parseDecision,
-} from "../../resolution.ts";
+import { activeDecisions, decisionDigest, parseDecision } from "../../resolution.ts";
 import type { Run } from "../../tasks-cli.ts";
 
 type ObserveInput = {

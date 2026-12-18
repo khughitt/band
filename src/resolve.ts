@@ -15,6 +15,7 @@ import type { admissionView } from "./admission/index.ts";
 import { type AttemptStore, isDocumentAttempt, readAttemptSummaries } from "./attempts.ts";
 import type { Attempt } from "./attempts.ts";
 import { loadKind, loadPolicy } from "./config.ts";
+import type { Decision, DecisionRef, SourceId } from "./decision.ts";
 import { ownedBytes } from "./document.ts";
 import { EventLog } from "./events.ts";
 import { parseObservationInput } from "./external-registration.ts";
@@ -26,18 +27,15 @@ import { canonicalJson } from "./request.ts";
 import { readRetryRecords, recordRetryDecision, repairPublication, tryItemLock } from "./resolution-store.ts";
 import { validateDecision } from "./resolution-validation.ts";
 import {
-	type Decision,
-	type DecisionRef,
 	type Resolution,
 	type ResolutionInput,
-	type SourceId,
+	type ReviewFact,
 	activeDecisions,
 	decisionDigest,
 	parseDecision,
 	projectResolution,
 } from "./resolution.ts";
 import { detectDocumentProcedure, projectRounds, readRevisionQuestion } from "./revision/projection/index.ts";
-import type { reviewCapacity } from "./sweep.ts";
 import { NoFetchUnsupported, type Run, type TaskDetail, TasksCli, prefixOf } from "./tasks-cli.ts";
 
 export type ResolveDeps = {
@@ -95,7 +93,7 @@ const publicEnding = (value: string | null) =>
 /** Explicit projection: original events, findings and source prose can contain private local locators. */
 export function resolutionReport(
 	input: ResolutionInput,
-	review: ReturnType<typeof reviewCapacity>,
+	review: ReviewFact,
 	options: { admission?: ReturnType<typeof admissionView>; nowMs?: number } = {},
 ) {
 	const r = projectResolution(input);

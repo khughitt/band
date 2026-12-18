@@ -11,6 +11,7 @@ import { type AttemptBases, createWorkspace, setupAndBaseline, workspaceIntent }
 import { type Attempt, setState } from "./attempts.ts";
 import { runChecks } from "./checks.ts";
 import type { Kind } from "./config.ts";
+import type { FixDetails } from "./decision.ts";
 import { bandEnv } from "./environment.ts";
 import type { FactEntry } from "./facts.ts";
 import type { CodeSubject } from "./frozen-subject.ts";
@@ -19,7 +20,6 @@ import { shortId } from "./ids.ts";
 import { type LoreSource, resolveLore, selectWorkerInstructions } from "./lore.ts";
 import { messageOf } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
-import type { FixDetails } from "./resolution.ts";
 import { reviewCaptured, reviewEvent, reviewPrompt, reviewStatus, routedReviewFields, runReview } from "./review.ts";
 import type { lookupReviewerEffort } from "./reviewer-effort/index.ts";
 import {

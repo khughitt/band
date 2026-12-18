@@ -1,10 +1,9 @@
-import type { Attempt } from "../../attempts.ts";
+import type { Attempt, VerdictOutcome } from "../../attempts.ts";
 import type { BandEvent } from "../../events.ts";
 import type { DocumentSubject } from "../../frozen-subject.ts";
 import { canonicalJson } from "../../request.ts";
 import { type UnreviewedDraft, detectDocumentProcedure, projectRounds } from "../../revision/projection/index.ts";
 import type { TasksCli } from "../../tasks-cli.ts";
-import type { Outcome } from "../../verdict.ts";
 
 export const verdictPrefix = (id: string) => `band: attempt ${id} — verdict`;
 export const interruptedPrefix = (id: string) => `band: attempt ${id} interrupted`;
@@ -12,7 +11,7 @@ export const interruptedPrefix = (id: string) => `band: attempt ${id} interrupte
 export function startNote(id: string, kind: string, worker: string, short: string): string {
 	return `band: attempt ${id} started — kind ${kind}, worker ${worker}, worktree .worktrees/band-${short}`;
 }
-export function verdictNote(id: string, v: Outcome, worker: string, reviewer: string): string {
+export function verdictNote(id: string, v: VerdictOutcome, worker: string, reviewer: string): string {
 	return `${verdictPrefix(id)} ${v} (worker ${worker}, reviewer ${reviewer}); report attempt:${id}`;
 }
 export function interruptedNote(id: string, state: string, hasWorktree: boolean | "unknown"): string {
@@ -24,7 +23,7 @@ export function workspaceFailedNote(id: string, step: string, detail: string): s
 export function cancelledNote(id: string, step: string): string {
 	return `band: attempt ${id} — cancelled during ${step}`;
 }
-export function reviewNextStep(id: string, branch: string, worktreeName: string, v: Outcome): string {
+export function reviewNextStep(id: string, branch: string, worktreeName: string, v: VerdictOutcome): string {
 	return `review band attempt ${id} (verdict ${v}): branch ${branch} in .worktrees/${worktreeName}; use band resolve inspect, then record a source judgment; integration, source closure and retry need separate authority`;
 }
 
@@ -35,7 +34,7 @@ export function documentStartNote(id: string, kind: string, worker: string, inpu
 /** The park after a document verdict: the proposal to judge, then each record no longer known to match its freeze. */
 export function documentNextStep(
 	id: string,
-	outcome: Outcome,
+	outcome: VerdictOutcome,
 	subject: DocumentSubject | null,
 	recheck: Record<string, "unchanged" | "changed" | "unknown"> | null,
 	options: {

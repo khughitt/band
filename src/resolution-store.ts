@@ -10,19 +10,12 @@ import {
 	validatePublication,
 } from "./adapters/tasks/resolution.ts";
 import { type Attempt, syncDirectoryEntries } from "./attempts.ts";
+import type { Decision, DecisionRef, SourceId } from "./decision.ts";
 import type { BandEvent } from "./events.ts";
 import type { Issue, Result } from "./frozen-subject.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
-import {
-	type Decision,
-	type DecisionRef,
-	type RetryState,
-	type SourceId,
-	decisionDigest,
-	parseDecision,
-	retryState,
-} from "./resolution.ts";
+import { type RetryState, decisionDigest, parseDecision, retryState } from "./resolution.ts";
 import type { TasksCli } from "./tasks-cli.ts";
 
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);

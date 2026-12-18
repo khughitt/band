@@ -1,10 +1,8 @@
-import type { Refusal } from "./adapters/tasks/eligibility.ts";
+import type { OptedIn, ProjectSnapshot, TaskFacts } from "./adapters/tasks/snapshot.ts";
 import type { AdmissionView } from "./admission/index.ts";
 import type { AttemptStore } from "./attempts.ts";
-import type { Kind, SourcePolicy } from "./config.ts";
 import { type Issue, portable } from "./frozen-subject.ts";
-import type { RequestRead } from "./request.ts";
-import { type Resolution, type RetryAssessment, classifyRetryReasons } from "./resolution.ts";
+import { type Resolution, type RetryAssessment, type ReviewFact, classifyRetryReasons } from "./resolution.ts";
 
 export type ReasonClass = "filter" | "refusal" | "unknown" | "info";
 export interface Reason {
@@ -13,45 +11,6 @@ export interface Reason {
 	detail: string;
 }
 export type Decision = "candidate" | "not-selected" | "refused" | "unknown";
-export interface TaskFacts {
-	id: string;
-	title: string;
-	status: string;
-	process?: string;
-	size?: string;
-	complexity?: string;
-	/** Set only while the deferral is not yet due, as tasks reports it. */
-	deferredUntil: string | null;
-	needs: string[];
-	claim: { live: boolean; session: string; owner: string } | null;
-	park: { session: string; next_step: string; waiting_on: string; reason?: string } | null;
-	dependencies: { id: string; status: string | null; resolved: boolean }[];
-	/** Attempt ids named by `band: attempt <id>` notes on the task. */
-	attemptNotes: string[];
-}
-export interface OptedIn {
-	kind: Kind;
-	id: string;
-	facts: TaskFacts | null;
-	factsError?: string;
-	request: RequestRead | null;
-	resolution: Resolution | null;
-}
-export interface ProjectSnapshot {
-	prefix: string;
-	root: string;
-	notOptedIn: number | null;
-	/** By kind name; null when that ready call failed. */
-	ready: Record<string, string[] | null>;
-	haltIds: string[] | null;
-	/** A confirmed project refusal (flows opt-in, trial). */
-	projectRefusal: Refusal | null;
-	/** Set when the project checks could not be read: unknown, never a refusal. */
-	projectCheckError: string | null;
-	optedIn: OptedIn[];
-	policy: SourcePolicy;
-	errors: string[];
-}
 export interface TaskDecision {
 	project: string;
 	ref: string;
@@ -282,15 +241,6 @@ export function decideTask(
 						: null,
 			})) ?? [],
 	};
-}
-
-export interface ReviewFact {
-	cap: number | null;
-	outstanding: number;
-	lower_bound: boolean;
-	attempts: string[];
-	uncertain: string[];
-	headroom: number | null;
 }
 
 /** Source judgments settle ended slots; running or unavailable effects never disappear. */

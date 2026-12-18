@@ -1,19 +1,12 @@
 import { describe, expect, it } from "vitest";
+import type { OptedIn, ProjectSnapshot, TaskFacts } from "../src/adapters/tasks/snapshot.ts";
 import type { AttemptRead, AttemptStore, AttemptSummary } from "../src/attempts.ts";
 import { loadKind } from "../src/config.ts";
 import { kindDigest } from "../src/grant.ts";
 import { buildRequest } from "../src/request.ts";
 import { decisionDigest } from "../src/resolution.ts";
 import { projectResolution } from "../src/resolution.ts";
-import {
-	type OptedIn,
-	type ProjectSnapshot,
-	type TaskFacts,
-	buildReport,
-	decideTask,
-	exitStatus,
-	reviewCapacity,
-} from "../src/sweep.ts";
+import { buildReport, decideTask, exitStatus, reviewCapacity } from "../src/sweep.ts";
 import {
 	ATTEMPT,
 	NEXT_ATTEMPT,

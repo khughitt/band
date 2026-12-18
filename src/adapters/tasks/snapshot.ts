@@ -1,8 +1,7 @@
 import type { Kind, SourcePolicy } from "../../config.ts";
-import { canonicalJson } from "../../request.ts";
-import { projectResolution } from "../../resolution.ts";
+import { type RequestRead, canonicalJson } from "../../request.ts";
+import { type Resolution, projectResolution } from "../../resolution.ts";
 import { readResolution } from "../../resolve.ts";
-import type { OptedIn, ProjectSnapshot, TaskFacts } from "../../sweep.ts";
 import {
 	NoFetchUnsupported,
 	type Run,
@@ -13,6 +12,46 @@ import {
 } from "../../tasks-cli.ts";
 import { type Refusal, projectChecks } from "./eligibility.ts";
 import { readRequest } from "./request.ts";
+
+export interface TaskFacts {
+	id: string;
+	title: string;
+	status: string;
+	process?: string;
+	size?: string;
+	complexity?: string;
+	/** Set only while the deferral is not yet due, as tasks reports it. */
+	deferredUntil: string | null;
+	needs: string[];
+	claim: { live: boolean; session: string; owner: string } | null;
+	park: { session: string; next_step: string; waiting_on: string; reason?: string } | null;
+	dependencies: { id: string; status: string | null; resolved: boolean }[];
+	/** Attempt ids named by `band: attempt <id>` notes on the task. */
+	attemptNotes: string[];
+}
+export interface OptedIn {
+	kind: Kind;
+	id: string;
+	facts: TaskFacts | null;
+	factsError?: string;
+	request: RequestRead | null;
+	resolution: Resolution | null;
+}
+export interface ProjectSnapshot {
+	prefix: string;
+	root: string;
+	notOptedIn: number | null;
+	/** By kind name; null when that ready call failed. */
+	ready: Record<string, string[] | null>;
+	haltIds: string[] | null;
+	/** A confirmed project refusal (flows opt-in, trial). */
+	projectRefusal: Refusal | null;
+	/** Set when the project checks could not be read: unknown, never a refusal. */
+	projectCheckError: string | null;
+	optedIn: OptedIn[];
+	policy: SourcePolicy;
+	errors: string[];
+}
 
 export function attemptIdsInNotes(notes: TaskNote[]): string[] {
 	const ids = new Set<string>();

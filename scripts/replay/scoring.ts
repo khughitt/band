@@ -1,5 +1,5 @@
+import { type Finding, parseReview } from "../../src/findings.ts";
 import { canonicalJson } from "../../src/request.ts";
-import { type Finding, parseReview } from "../../src/review.ts";
 import { LEVELS, type Level, isBlocking, storedLevel } from "../../src/severity.ts";
 import { fields, list, object, text } from "../pilot/scoring.ts";
 import type { ReplayDefinition } from "./definition.ts";

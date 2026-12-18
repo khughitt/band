@@ -3,9 +3,10 @@ import { constants, closeSync, existsSync, fstatSync, openSync, readSync } from 
 import { parseArgs } from "node:util";
 import { admissionView, beginAdmissionScan } from "../admission/index.ts";
 import { loadPolicy } from "../config.ts";
+import type { SourceId } from "../decision.ts";
 import { parseObservationInput, recordObservation } from "../external-registration.ts";
 import type { Issue } from "../frozen-subject.ts";
-import { type SourceId, parseDecision, projectResolution } from "../resolution.ts";
+import { parseDecision, projectResolution } from "../resolution.ts";
 import {
 	type ResolveDeps,
 	failureExit,

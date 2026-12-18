@@ -2,7 +2,7 @@
 // checked against the frozen manifest and the committed schema-1 ledger, and reported apart from round 1's frozen
 // report. Round 1 was not measured blind, so nothing here changes its outcomes or decisions. Pure: the caller reads files.
 import { createHash } from "node:crypto";
-import type { Finding } from "../../src/review.ts";
+import type { Finding } from "../../src/findings.ts";
 import { LEVELS, type Level, type LevelCounts, storedLevel } from "../../src/severity.ts";
 import { oneLook, perTaskTable } from "./compare.ts";
 import type { Manifest } from "./manifest.ts";

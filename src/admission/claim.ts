@@ -3,7 +3,7 @@ import { basename, isAbsolute } from "node:path";
 import { controlsSettled } from "../capture.ts";
 import type { BandEvent } from "../events.ts";
 import { canonicalJson } from "../request.ts";
-import type { ReservationRef } from "./journal.ts";
+import type { ReservationRef } from "./reference.ts";
 
 const digest = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const uuid = (value: unknown) =>

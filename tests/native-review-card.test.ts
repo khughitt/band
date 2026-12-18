@@ -28,7 +28,7 @@ it("seals the native packet with neutral canary paths independently of the host 
 });
 
 it("states the band-review block contract so a reply that copies its form parses", async () => {
-	const { parseReview } = await import("../src/review.ts");
+	const { parseReview } = await import("../src/findings.ts");
 	const root = join(realpathSync(tmpDir()), "card");
 	const { rubricPath, packet } = await cards.prepareNativePacket(root, repo);
 	const rubric = readFileSync(rubricPath, "utf8");

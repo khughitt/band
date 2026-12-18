@@ -1,13 +1,12 @@
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { resumePublication, startPublication } from "../../admission/index.ts";
-import { type Attempt, isDocumentAttempt, stateBeforeRecovery } from "../../attempts.ts";
+import { type Attempt, type VerdictOutcome, isDocumentAttempt, stateBeforeRecovery } from "../../attempts.ts";
 import { controlsSettled } from "../../capture.ts";
 import type { BandEvent } from "../../events.ts";
 import type { DocumentSubject } from "../../frozen-subject.ts";
 import { projectRounds, readRevisionQuestion } from "../../revision/projection/index.ts";
 import { type TasksCli, prefixOf } from "../../tasks-cli.ts";
-import type { Outcome } from "../../verdict.ts";
 import {
 	documentInterruptedStep,
 	documentLeft,
@@ -165,7 +164,7 @@ export async function recoverTask(i: {
 
 	const writes: string[] = [];
 	const notes = source.notes;
-	const verdict = last(i.events, "verdict") as (BandEvent & { outcome: Outcome }) | undefined;
+	const verdict = last(i.events, "verdict") as (BandEvent & { outcome: VerdictOutcome }) | undefined;
 	const ws = last(i.events, "workspace") as (BandEvent & { branch: string; name: string }) | undefined;
 	const uncertainWorkspace = !ws && i.events.some((e) => e.type === "workspace-intent");
 	const pre = last(i.events, "preflight") as
@@ -210,7 +209,7 @@ export async function recoverTask(i: {
 function documentStep(
 	id: string,
 	events: BandEvent[],
-	verdict: (BandEvent & { outcome: Outcome }) | undefined,
+	verdict: (BandEvent & { outcome: VerdictOutcome }) | undefined,
 ): string {
 	if (!verdict) return documentInterruptedStep(id, documentLeft(events, id), events);
 	const projected = projectRounds(events, id);
