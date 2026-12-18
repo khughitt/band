@@ -226,7 +226,7 @@ sweep, source disposition and the resolution contribution used for release.
 | `runtime-text-delta` | no fields; one per streamed text delta (*diagnostic*) |
 | `runtime-ended` | `stop` ([session stops](attempts.md#worker-session)), `detail`, `usage`, `usageComplete` (true: final totals; false: lower bound; null: never prompted), `assistantStopReason`, `overshoot` (`tokens`, `usd` past a ceiling, or null), `exit`, `local` (`before`, `after`), `commits` (`<sha> <subject>` lines since the start commit), `status` (`git status --porcelain`), `providerConfig` (`after`, `changes`); `assistantUpdates` and `summary` (the worker's final text) are *diagnostic* |
 | `runtime-context` | `sessionFile`, `status` (`recorded`, `no-system-message`, `unavailable`), `files` (each `path`, `digest`, `source: "session"`), `detail` when not recorded |
-| `review-started` | `model`, `usdEnforced`, `thinkingLevel`, `sessionId`, `sessionFile`, `providerConfig`; a document review adds `subject` and `packet` (below) |
+| `review-started` | `model`, `usdEnforced`, `thinkingLevel`, `sessionId`, `sessionFile`, `providerConfig`; a default change review adds `rubric` (`{ path, sha256 }`); a document review adds `subject` and `packet` (below) |
 
 ## Evidence events
 

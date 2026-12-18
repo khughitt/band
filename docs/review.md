@@ -138,9 +138,9 @@ states the counting and verification rules above and the block format. Band enfo
 only the block, its keys and the levels; the rubric's judgment rules bind the reviewer
 as instructions.
 
-Known gap: a change's attempt record names the rubric path through the kind but not a
-digest of the rubric's bytes, so an edited rubric changes later reviews without a
-recorded difference. A document review records `rubricDigest` in its packet.
+For a default change review, `review-started` records `rubric` (`{ path, sha256 }`) for the
+rubric bytes supplied to the reviewer; a routed change review records `rubricDigest` in its
+`packet`, and a document review records `rubricDigest` in its packet.
 
 
 ## Saved request handoff

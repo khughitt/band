@@ -57,6 +57,7 @@ export async function runDefaultPiReview(
 		grant: Extract<Grant, { reviewer: ModelPolicy }>;
 		prompt: string;
 		tools: readonly string[];
+		rubric?: { path: string; sha256: string };
 		startedFields?: Record<string, unknown>;
 		revision?: {
 			expectedUnit: string;
@@ -175,6 +176,7 @@ export async function runDefaultPiReview(
 			sessionId,
 			sessionFile: state?.data?.sessionFile ?? null,
 			providerConfig: dirs.providerConfig,
+			...(i.rubric ? { rubric: i.rubric } : {}),
 			...i.startedFields,
 		});
 	} catch (error) {

@@ -249,18 +249,25 @@ export interface RevisionReviewOptions {
 	admitAndSpawn: (spawnScope: () => Running) => Running;
 }
 
+export interface ReviewRubric {
+	path: string;
+	sha256: string;
+}
+
 interface ReviewInput {
 	pi: string;
 	piVersion: string;
 	grant: Grant;
 	wsPath: string;
 	env: Record<string, string>;
-	prompt: () => string;
+	prompt: () => string | { text: string; rubric?: ReviewRubric };
 	checkClaim: () => Promise<void>;
 	/** The reviewer's tools: `REVIEW_TOOLS` for a code review, none for a document packet. */
 	tools: readonly string[];
 	/** The reviewer-effort assignment; null when the trial does not cover this review (`not-applicable`, level high). */
 	lookupEffort: (() => ReturnType<typeof lookupReviewerEffort>) | null;
+	/** The review rubric's relative path and SHA-256 digest of its bytes, recorded on `review-started`. */
+	rubric?: ReviewRubric;
 	/** Fields merged into the `review-started` event, such as a document's subject and packet. */
 	startedFields?: Record<string, unknown>;
 	revision?: RevisionReviewOptions;
@@ -290,8 +297,14 @@ export async function runReview(a: Attempt, spawner: Spawner, i: ReviewInput): P
 	const grant = i.grant;
 	if (!isPiReviewGrant(grant)) return fail("review-route-not-enabled");
 	let prompt: string;
+	let rubric = i.rubric;
 	try {
-		prompt = i.prompt();
+		const built = i.prompt();
+		if (typeof built === "string") prompt = built;
+		else {
+			prompt = built.text;
+			rubric = built.rubric ?? rubric;
+		}
 		await i.checkClaim();
 		prepared = preparePiReviewer(
 			a,
@@ -333,6 +346,7 @@ export async function runReview(a: Attempt, spawner: Spawner, i: ReviewInput): P
 			...i,
 			grant,
 			prompt,
+			rubric,
 			assigned: effortLookup.status === "assigned",
 			thinking,
 			revision: i.revision,
