@@ -1,6 +1,6 @@
 import type { OptedIn, ProjectSnapshot, TaskFacts } from "./adapters/tasks/snapshot.ts";
 import type { AdmissionView } from "./admission/index.ts";
-import type { AttemptStore } from "./attempts.ts";
+import { type AttemptStore, type VerdictOutcome, agentVerdictOf } from "./attempts.ts";
 import { type Issue, portable } from "./frozen-subject.ts";
 import { type Resolution, type RetryAssessment, type ReviewFact, classifyRetryReasons } from "./resolution/index.ts";
 
@@ -29,7 +29,7 @@ export interface TaskDecision {
 		integration: string;
 		ended: string | null;
 		countsReview: boolean | "unknown";
-		agentVerdict: string | null;
+		agentVerdict: VerdictOutcome | null;
 	}[];
 }
 
@@ -235,10 +235,7 @@ export function decideTask(
 				integration: a.integration.state,
 				ended: a.ended,
 				countsReview: a.countsReview,
-				agentVerdict:
-					typeof a.agentEvidence.find((e) => e.type === "verdict")?.outcome === "string"
-						? String(a.agentEvidence.find((e) => e.type === "verdict")?.outcome)
-						: null,
+				agentVerdict: agentVerdictOf(a.agentEvidence),
 			})) ?? [],
 	};
 }

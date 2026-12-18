@@ -12,7 +12,7 @@ import {
 } from "../adapters/tasks/resolution.ts";
 import { defaultBranch, resolveAttemptBases } from "../adapters/tasks/workspace.ts";
 import type { admissionView } from "../admission/index.ts";
-import { type AttemptStore, isDocumentAttempt, readAttemptSummaries } from "../attempts.ts";
+import { type AttemptStore, agentVerdictOf, isDocumentAttempt, readAttemptSummaries } from "../attempts.ts";
 import type { Attempt } from "../attempts.ts";
 import { loadKind, loadPolicy } from "../config.ts";
 import {
@@ -84,8 +84,6 @@ export const failureExit = (issues: Issue[]): 1 | 2 =>
 	)
 		? 1
 		: 2;
-const publicVerdict = (value: unknown) =>
-	typeof value === "string" && ["incomplete", "passed", "not-passed"].includes(value) ? value : null;
 const publicEnding = (value: string | null) =>
 	value === null ? null : /^[a-z][a-z-]{0,63}$/.test(value) ? value : "recorded";
 
@@ -197,7 +195,7 @@ export function resolutionReport(
 					ended: publicEnding(a.ended),
 					countsReview: a.countsReview,
 					issues: publicIssues(a.issues),
-					agentVerdict: publicVerdict(a.agentEvidence.filter((e) => e.type === "verdict").at(-1)?.outcome),
+					agentVerdict: agentVerdictOf(a.agentEvidence),
 					evidenceRef: isAttemptId(a.id) ? `attempt:${a.id}` : null,
 				};
 			}),

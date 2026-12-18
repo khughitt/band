@@ -189,6 +189,30 @@ describe("readAttemptSummaries", () => {
 			},
 		]);
 	});
+	it("takes the last validated verdict event in readAttemptSummaries", () => {
+		const root = tmpDir();
+		write(root, "01MULTI", [
+			created("tst-1", "req-x"),
+			["verdict", { outcome: "passed", reasons: [], judges: [] }],
+			["verdict", { outcome: "not-passed", reasons: ["checks"], judges: [] }],
+		]);
+		write(root, "01BADLAST", [
+			created("tst-1", "req-x"),
+			["verdict", { outcome: "passed", reasons: [], judges: [] }],
+			["verdict", { outcome: "bogus", reasons: [], judges: [] }],
+		]);
+		write(root, "01BADFIRST", [
+			created("tst-1", "req-x"),
+			["verdict", { outcome: "bogus", reasons: [], judges: [] }],
+			["verdict", { outcome: "incomplete", reasons: [], judges: [] }],
+		]);
+		const byId = Object.fromEntries(
+			readAttemptSummaries(root)
+				.attempts.filter((a) => a.ok)
+				.map((a) => [a.summary.id, a.summary.verdict]),
+		);
+		expect(byId).toEqual({ "01MULTI": "not-passed", "01BADLAST": null, "01BADFIRST": "incomplete" });
+	});
 	it("ignores a stray file and skips a directory with no events yet", () => {
 		const root = tmpDir();
 		writeFileSync(join(root, "stray.txt"), "x");

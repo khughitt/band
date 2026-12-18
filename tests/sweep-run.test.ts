@@ -331,7 +331,7 @@ exec ${shQuote(which("git", p.env.PATH))} "$@"
 			claimRefused: false,
 			reported: true,
 			ended: "completed",
-			verdict: "passed",
+			verdict: "passed" as const,
 			branch: null,
 			branchPoint: null,
 			tornTail: false,
