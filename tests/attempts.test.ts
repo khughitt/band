@@ -260,7 +260,14 @@ describe("readAttemptSummaries", () => {
 		const admissionIndex = readFileSync(join(root, "admission", "index.ts"), "utf8");
 		expect(admissionIndex.trimStart()).toMatch(/^(\/\/|\/\*)/);
 
-		const touchedCallers = ["revision/consultation.ts", "commands/revision.ts", "recovery.ts", "run.ts", "review.ts"];
+		const touchedCallers = [
+			"revision/consultation.ts",
+			"commands/revision.ts",
+			"recovery.ts",
+			"run.ts",
+			"change-attempt.ts",
+			"review.ts",
+		];
 		for (const rel of touchedCallers) {
 			const text = readFileSync(join(root, rel), "utf8");
 			expect(text, rel).not.toMatch(/conversation\/(question|inbox)\.ts/);
