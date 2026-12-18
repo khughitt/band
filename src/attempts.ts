@@ -12,7 +12,7 @@ export type VerdictOutcome = "incomplete" | "passed" | "not-passed";
 
 const VERDICT_OUTCOMES: readonly VerdictOutcome[] = ["incomplete", "passed", "not-passed"];
 
-/** The last `verdict` event's validated outcome, or null when absent or invalid (docs/resolution-records.md#observations). */
+/** The last `verdict` event's validated outcome, or null when absent or invalid (docs/resolution-records.md#report). */
 export function agentVerdictOf(events: readonly BandEvent[]): VerdictOutcome | null {
 	const outcome = events.findLast((e) => e.type === "verdict")?.outcome;
 	return typeof outcome === "string" && (VERDICT_OUTCOMES as readonly string[]).includes(outcome)

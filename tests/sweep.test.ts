@@ -639,6 +639,16 @@ describe("R1 disposition rows and explicit single-use variants", () => {
 			expected: "not-passed",
 		},
 		{
+			label: "incomplete verdict outcome is preserved",
+			verdicts: [{ outcome: "incomplete" }],
+			expected: "incomplete",
+		},
+		{
+			label: "invalid then valid verdict takes the last valid outcome",
+			verdicts: [{ outcome: "bogus" }, { outcome: "incomplete" }],
+			expected: "incomplete",
+		},
+		{
 			label: "valid then invalid verdict returns null",
 			verdicts: [{ outcome: "passed" }, { outcome: "bogus" }],
 			expected: null,

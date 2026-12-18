@@ -201,12 +201,17 @@ describe("readAttemptSummaries", () => {
 			["verdict", { outcome: "passed", reasons: [], judges: [] }],
 			["verdict", { outcome: "bogus", reasons: [], judges: [] }],
 		]);
+		write(root, "01BADFIRST", [
+			created("tst-1", "req-x"),
+			["verdict", { outcome: "bogus", reasons: [], judges: [] }],
+			["verdict", { outcome: "incomplete", reasons: [], judges: [] }],
+		]);
 		const byId = Object.fromEntries(
 			readAttemptSummaries(root)
 				.attempts.filter((a) => a.ok)
 				.map((a) => [a.summary.id, a.summary.verdict]),
 		);
-		expect(byId).toEqual({ "01MULTI": "not-passed", "01BADLAST": null });
+		expect(byId).toEqual({ "01MULTI": "not-passed", "01BADLAST": null, "01BADFIRST": "incomplete" });
 	});
 	it("ignores a stray file and skips a directory with no events yet", () => {
 		const root = tmpDir();
