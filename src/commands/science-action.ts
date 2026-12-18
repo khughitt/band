@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { type Definition, createConversation, deliverAnswer, relayInbox, runTurn } from "../conversation/index.ts";
-import { type Launcher, heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
+import { relayEnv } from "../environment.ts";
+import { type Launcher, heldDetail, relayLauncher, reportOf } from "../quiet-host.ts";
 
 /** What science-action prints when Relay withholds or refuses its launch; nothing started. */
 export type NotLaunched =
@@ -10,12 +11,10 @@ export type NotLaunched =
 	| { state: "cancelled"; detail: string };
 
 /** One quiet-host launch spans the operation, whatever turn it starts (docs/attempts.md#quiet-host-holds). */
-export async function scienceActionMain(
-	args: string[],
-	launcher: Launcher = relayLauncher({ relayBin: null, env: launchEnv(process.env), pid: process.pid }),
-) {
+export async function scienceActionMain(args: string[], launcher?: Launcher, env: NodeJS.ProcessEnv = process.env) {
+	const activeLauncher = launcher ?? relayLauncher({ relayBin: null, env: relayEnv(env), pid: process.pid });
 	const [operation, directory] = args;
-	const launch = await launcher.enter(`band science-action ${operation ?? ""} ${directory ?? ""}`.trim());
+	const launch = await activeLauncher.enter(`band science-action ${operation ?? ""} ${directory ?? ""}`.trim());
 	if (launch.state === "held") return { state: "held", detail: heldDetail(launch) } satisfies NotLaunched;
 	if (launch.state === "refused")
 		return { state: "refused", check: "quiet-host", detail: launch.code } satisfies NotLaunched;
@@ -28,16 +27,16 @@ export async function scienceActionMain(
 	let leave: string;
 	let result: Awaited<ReturnType<typeof execute>>;
 	try {
-		result = await execute(args, stop.signal);
+		result = await execute(args, stop.signal, env);
 	} finally {
 		process.off("SIGTERM", abort);
 		process.off("SIGINT", abort);
-		leave = await launcher.leave(launch.id);
+		leave = await activeLauncher.leave(launch.id);
 	}
 	return { ...result, launch: reportOf(launch, leave) };
 }
 
-async function execute(args: string[], signal: AbortSignal) {
+async function execute(args: string[], signal: AbortSignal, env: NodeJS.ProcessEnv) {
 	const [operation, directory, file] = args;
 	if (!directory) throw new Error("science-action requires a private conversation directory");
 	const dir = resolve(directory);
@@ -55,16 +54,6 @@ async function execute(args: string[], signal: AbortSignal) {
 	}
 	if (operation === "resume" && args.length === 2) return runTurn(dir, { kind: "resume" }, signal);
 	if (operation === "deliver" && file && args.length === 3)
-		return deliverAnswer(
-			dir,
-			relayInbox(
-				file,
-				Object.fromEntries(
-					Object.entries(process.env).filter((pair): pair is [string, string] => pair[1] !== undefined),
-				),
-				dir,
-			),
-			signal,
-		);
+		return deliverAnswer(dir, relayInbox(file, relayEnv(env), dir), signal);
 	throw new Error("expected science-action start DIR BRIEF.json, resume DIR or deliver DIR RELAY");
 }

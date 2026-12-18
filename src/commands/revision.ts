@@ -1,5 +1,6 @@
 /** Attended `band resume <attempt>` and `band cancel <attempt>` commands for document-revision/1 attempts. */
-import { heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
+import { relayEnv } from "../environment.ts";
+import { heldDetail, relayLauncher, reportOf } from "../quiet-host.ts";
 import { type RevisionCommandContext, cancelRevisionAttempt, resumeAttempt } from "../revision-lifecycle.ts";
 
 export const REVISION_USAGE = `  band resume <attempt-id>
@@ -18,7 +19,7 @@ export async function revisionResumeMain(
 	const attemptId = args[0];
 	const launcher =
 		ctx.runDeps?.launch ??
-		relayLauncher({ relayBin: ctx.runDeps?.relayBin ?? null, env: launchEnv(ctx.env), pid: process.pid });
+		relayLauncher({ relayBin: ctx.runDeps?.relayBin ?? null, env: relayEnv(ctx.env), pid: process.pid });
 	const launch = await launcher.enter(`band resume ${attemptId}`);
 	if (launch.state === "held")
 		return { exitCode: 7, output: { attemptId, status: "held", detail: heldDetail(launch) } };
