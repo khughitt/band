@@ -10,11 +10,11 @@ import { resolveMain } from "./commands/resolve.ts";
 import { REVISION_USAGE, revisionCancelMain, revisionResumeMain } from "./commands/revision.ts";
 import { scienceActionMain } from "./commands/science-action.ts";
 import { loadPolicy } from "./config.ts";
-import { bandEnv, which } from "./environment.ts";
+import { bandEnv, relayEnv, which } from "./environment.ts";
 import { harnessFactsReader } from "./facts.ts";
 import type { Overrides } from "./grant.ts";
 import { loreLauncher } from "./lore.ts";
-import { launchEnv, relayLauncher } from "./quiet-host.ts";
+import { relayLauncher } from "./quiet-host.ts";
 import { type RecoveryDeps, recoverAll } from "./recovery.ts";
 import { publicationCapability } from "./resolution/index.ts";
 import { type RunDeps, bandRun } from "./run.ts";
@@ -75,7 +75,7 @@ async function deps(env: NodeJS.ProcessEnv): Promise<RunDeps> {
 		trialsDir,
 		bandRoot,
 		stopUnits: stopAttemptUnits,
-		launch: relayLauncher({ relayBin: null, env: launchEnv(env), pid: process.pid }),
+		launch: relayLauncher({ relayBin: null, env: relayEnv(env), pid: process.pid }),
 	};
 }
 
@@ -97,7 +97,7 @@ export async function cliMain(argv: string[], io: CliIo = {}): Promise<number> {
 	const resolvedPolicyPath = io.policyPath ?? policyPathOf(env);
 	const [command, ...rest] = argv;
 	if (command === "science-action") {
-		const result = await scienceActionMain(rest);
+		const result = await scienceActionMain(rest, undefined, env);
 		out(JSON.stringify(result));
 		if (result.state === "held") return 7;
 		if (result.state === "refused") return 2;

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { captureCommand } from "./capture.ts";
-import { bandEnv, which } from "./environment.ts";
+import { which } from "./environment.ts";
 
 /**
  * Relay launch admission for work that competes for the host (docs/attempts.md#quiet-host-holds).
@@ -145,13 +145,6 @@ export async function leaveLaunch(d: LaunchDeps, id: string): Promise<string> {
 export interface Launcher {
 	enter(label: string): Promise<Admission>;
 	leave(id: string): Promise<string>;
-}
-
-/** Band's child environment plus Relay's own state-directory override, so `enter` reaches the same service. */
-export function launchEnv(base: NodeJS.ProcessEnv): Record<string, string> {
-	const env = bandEnv(base);
-	if (base.RELAY_STATE_DIR !== undefined) env.RELAY_STATE_DIR = base.RELAY_STATE_DIR;
-	return env;
 }
 
 export function relayLauncher(d: LaunchDeps): Launcher {

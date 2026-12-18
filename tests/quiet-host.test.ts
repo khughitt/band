@@ -1,7 +1,8 @@
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { enterLaunch, launchEnv, leaveLaunch } from "../src/quiet-host.ts";
+import { relayEnv } from "../src/environment.ts";
+import { enterLaunch, leaveLaunch } from "../src/quiet-host.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
 /** A fake `relay` that logs its argv and answers with a fixed stdout and exit code. */
@@ -139,9 +140,9 @@ describe("leaveLaunch", () => {
 	});
 });
 
-describe("launchEnv", () => {
+describe("relayEnv", () => {
 	it("keeps Relay's state-directory override and drops other variables", () => {
-		expect(launchEnv({ PATH: "/bin", HOME: "/h", RELAY_STATE_DIR: "/s", SECRET: "x" })).toEqual({
+		expect(relayEnv({ PATH: "/bin", HOME: "/h", RELAY_STATE_DIR: "/s", SECRET: "x" })).toEqual({
 			PATH: "/bin",
 			HOME: "/h",
 			RELAY_STATE_DIR: "/s",

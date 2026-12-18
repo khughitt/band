@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bandEnv, insideScope, which, workEnv, writeTasksShim } from "../src/environment.ts";
+import { bandEnv, insideScope, relayEnv, which, workEnv, writeTasksShim } from "../src/environment.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
 const base = {
@@ -35,6 +35,22 @@ describe("bandEnv", () => {
 	});
 	it("carries no claim identity without a claim", () => {
 		expect(bandEnv(base).TASKS_SESSION).toBeUndefined();
+	});
+});
+
+describe("relayEnv", () => {
+	it("keeps Relay's state-directory override alongside bandEnv and drops unrelated variables", () => {
+		const env = relayEnv({ ...base, RELAY_STATE_DIR: "/relay/state" });
+		expect(env).toEqual({
+			HOME: "/h",
+			PATH: "/usr/bin:/bin",
+			LANG: "C.UTF-8",
+			XDG_RUNTIME_DIR: "/run/user/1000",
+			RELAY_STATE_DIR: "/relay/state",
+		});
+	});
+	it("omits RELAY_STATE_DIR when unset", () => {
+		expect(relayEnv(base).RELAY_STATE_DIR).toBeUndefined();
 	});
 });
 

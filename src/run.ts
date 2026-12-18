@@ -39,7 +39,7 @@ import {
 	revisionDocumentAttempt,
 } from "./curation/index.ts";
 import type { Decision, DecisionRef, FixDetails, SourceId } from "./decision.ts";
-import { bandEnv, insideScope, which, workEnv, writeTasksShim } from "./environment.ts";
+import { bandEnv, insideScope, relayEnv, which, workEnv, writeTasksShim } from "./environment.ts";
 import type { FactEntry } from "./facts.ts";
 import type { Issue } from "./frozen-subject.ts";
 import { type Grant, type Overrides, computeGrant, computeRetryGrant, kindDigest } from "./grant.ts";
@@ -589,7 +589,7 @@ async function attempt(
 					return await done("refused-at-start", 2, null, "question-route-unavailable: relay executable not found");
 				let probe: Awaited<ReturnType<typeof captureCommand>>;
 				try {
-					probe = await captureCommand(rBin, ["inbox", "--help"], bandEnv(d.env), 5_000);
+					probe = await captureCommand(rBin, ["inbox", "--help"], relayEnv(d.env), 5_000);
 				} catch (error) {
 					return await done(
 						"refused-at-start",
@@ -1159,7 +1159,7 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 			await d.stopUnits(a.id, bandEnv(d.env));
 			const inbox = d.inbox
 				? d.inbox(a.dir, revOut.questionRoute)
-				: relayInbox(d.relayBin ?? which("relay", d.env.PATH ?? ""), bandEnv(d.env), a.dir);
+				: relayInbox(d.relayBin ?? which("relay", d.env.PATH ?? ""), relayEnv(d.env), a.dir);
 			const pub = await publishRevisionQuestion({
 				attempt: a,
 				tasks: c.tasks,

@@ -13,7 +13,8 @@ import {
 	reconcileDevelopment,
 	runDevelopment,
 } from "../development/index.ts";
-import { type Launcher, heldDetail, launchEnv, relayLauncher, reportOf } from "../quiet-host.ts";
+import { relayEnv } from "../environment.ts";
+import { type Launcher, heldDetail, relayLauncher, reportOf } from "../quiet-host.ts";
 
 export const DEVELOPMENT_USAGE = `  band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> [--fail-after-bundle]
   band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> --delegation <id> --grant-digest <sha256> -- <actor argv...>
@@ -110,7 +111,7 @@ async function developmentRun(args: string[], stateRoot: string, launcher: Launc
 export async function developmentMain(
 	args: string[],
 	env: NodeJS.ProcessEnv,
-	launcher: Launcher = relayLauncher({ relayBin: null, env: launchEnv(env), pid: process.pid }),
+	launcher: Launcher = relayLauncher({ relayBin: null, env: relayEnv(env), pid: process.pid }),
 ): Promise<number> {
 	const [command, ...rest] = args;
 	const stateRoot = developmentAttemptsRoot(env);
