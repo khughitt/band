@@ -5,13 +5,18 @@ import { describe, expect, it } from "vitest";
 import {
 	classifySourceNotes,
 	noteCursor,
-	notesSince,
 	parseResolutionNote,
 	publishSourceDecision,
 	readSourceDecisions,
 } from "../src/adapters/tasks/resolution.ts";
-import { type Decision, decisionDigest, projectResolution } from "../src/resolution.ts";
-import type { TaskDetail, TasksCli } from "../src/tasks-cli.ts";
+import {
+	type Decision,
+	type NoteClassification,
+	type NoteCursor,
+	decisionDigest,
+	projectResolution,
+} from "../src/resolution.ts";
+import type { TaskDetail, TaskNote, TasksCli } from "../src/tasks-cli.ts";
 import { ATTEMPT, decisionFixture, inputFixture } from "./helpers/resolution.ts";
 import { addTask, externalPlan, makeProject, resetProvider } from "./helpers/tasks-project.ts";
 import { tmpDir } from "./helpers/tmp.ts";
@@ -22,6 +27,17 @@ const display = (d: Decision) =>
 		? d.actor.name.replace(/[\r\n]/g, " ")
 		: `${d.actor.harness}${d.actor.model ? `/${d.actor.model}` : ""}`;
 const caption = (d: Decision) => `${d.action} on attempt ${d.subject.attempt} by ${display(d)}`;
+/** The live projection of the source notes appended after `cursor`, as the latest attempt's created event records it. */
+function notesSince(cursor: NoteCursor | null, notes: TaskNote[], noteClasses: NoteClassification[]) {
+	const i = inputFixture();
+	const attempt = i.store.attempts[0];
+	const created = attempt.ok ? attempt.events.find((e) => e.type === "created") : undefined;
+	if (!i.task || !created) throw new Error("fixture needs a task and a created event");
+	i.task.task.notes = notes;
+	i.noteClasses = noteClasses;
+	created.noteCursor = cursor ?? undefined;
+	return projectResolution(i).notesSince;
+}
 const typed = (d: Decision, carrier: object) =>
 	`band: attempt ${d.subject.attempt} — resolution ${JSON.stringify({ action: d.action, actorDisplay: display(d), id: d.id, ...carrier })}`;
 

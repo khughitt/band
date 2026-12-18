@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,13 +21,13 @@ import {
 	runPhase,
 	schedule,
 } from "../scripts/replay/runtime.ts";
-import { replayDigest, scoreReplay } from "../scripts/replay/scoring.ts";
+import { replayDigest } from "../scripts/replay/scoring.ts";
 import type { Policy } from "../src/config.ts";
 import { tryLock } from "../src/lock.ts";
 import { lfRecords } from "../src/runtime/index.ts";
 import { type Spawner, plainSpawner } from "../src/scopes.ts";
 import { TEST_DEFINITION } from "./helpers/replay-definition.ts";
-import { frozenCorpus, ideal, syntheticCorpus } from "./helpers/replay-score.ts";
+import { frozenCorpus, syntheticCorpus } from "./helpers/replay-score.ts";
 import { committedInputs, corpusUnavailable } from "./helpers/replay.ts";
 // The runtime cases run over a synthetic corpus shaped like round 1; one case schedules the real round-1 corpus in
 // band's records and skips without it, naming why.

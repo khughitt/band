@@ -1,5 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +16,6 @@ const temporary: string[] = [];
 afterEach(() => {
 	for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });
 });
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 function temp() {
 	const path = mkdtempSync(join(tmpdir(), "replay-corpus-"));
 	temporary.push(path);

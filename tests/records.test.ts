@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { RecordsUnavailable, bandRecords, recordsPath } from "../src/records.ts";
+import { RecordsUnavailable, bandRecords } from "../src/records.ts";
 import { TASKS_BIN } from "./helpers/tasks-project.ts";
 import { isolatedXdg, tmpDir } from "./helpers/tmp.ts";
 
@@ -59,7 +59,7 @@ describe("bandRecords", () => {
 	});
 	it("returns the realpath when the registered directory is a symlink", () => {
 		const f = paired();
-		const link = join(tmpDir("band-records-link-"), "link");
+		const link = join(tmpDir("band-records-link-"), "zz");
 		symlinkSync(f.records, link);
 		writeFileSync(f.registry, `[projects]\nzz = "${f.checkout}"\n\n[records]\nzz = "${link}"\n`);
 		expect(bandRecords(f.checkout, f.env)).toBe(realpathSync(f.records));
@@ -115,20 +115,6 @@ describe("bandRecords", () => {
 		expect(bandRecords(f.checkout, { ...f.env, TASKS_FORMAT: "pretty" })).toBe(realpathSync(f.records));
 		writeFileSync(f.registry, "");
 		expect(() => bandRecords(f.checkout, { ...f.env, TASKS_FORMAT: "pretty" })).toThrow(RecordsUnavailable);
-	});
-});
-
-describe("recordsPath", () => {
-	it("joins a subpath that exists", () => {
-		const f = paired();
-		mkdirSync(join(f.records, "docs", "reports"), { recursive: true });
-		expect(recordsPath(f.checkout, "docs/reports", f.env)).toBe(join(realpathSync(f.records), "docs/reports"));
-	});
-	it("names a missing subpath", () => {
-		const f = paired();
-		const err = catchErr(() => recordsPath(f.checkout, "docs/reports", f.env));
-		expect(err).toBeInstanceOf(RecordsUnavailable);
-		expect((err as RecordsUnavailable).reason).toContain("docs/reports");
 	});
 });
 

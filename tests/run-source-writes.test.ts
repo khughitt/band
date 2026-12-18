@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { which } from "../src/environment.ts";
-import { tryLock } from "../src/lock.ts";
 import { recoverAll } from "../src/recovery.ts";
 import { TasksCli } from "../src/tasks-cli.ts";
 import { traceWithNativeWriter, workflow } from "./helpers/resolution-run.ts";

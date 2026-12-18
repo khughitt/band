@@ -13,7 +13,6 @@ import {
 	type NoteCursor,
 	type RegistrationProof,
 	type RegistrationRef,
-	type Resolution,
 	type SourceId,
 	activeDecisions,
 	decisionDigest,
@@ -469,32 +468,6 @@ export async function readSourceDecisions(
 
 export function noteCursor(notes: TaskNote[]): NoteCursor {
 	return { count: notes.length, digest: hash(canonicalJson(notes)) };
-}
-export function notesSince(
-	cursor: NoteCursor | null,
-	notes: TaskNote[],
-	classes: NoteClassification[],
-): Resolution["notesSince"] {
-	if (
-		!cursor ||
-		!Number.isSafeInteger(cursor.count) ||
-		cursor.count < 0 ||
-		cursor.count > notes.length ||
-		noteCursor(notes.slice(0, cursor.count)).digest !== cursor.digest
-	)
-		return { state: "unknown", count: null, notes: [], classifications: [], otherCount: null };
-	const appended = notes.slice(cursor.count);
-	const classifications = classes.filter((c) => c.index >= cursor.count && c.index < notes.length);
-	const passive = new Set(
-		classifications.filter((c) => c.kind === "resolution" || c.kind === "resolution-attachment").map((c) => c.index),
-	);
-	return {
-		state: "known",
-		count: appended.length,
-		notes: appended,
-		classifications,
-		otherCount: appended.length - passive.size,
-	};
 }
 
 /** Replays precede expectation checks; every new write still needs current evidence and authority. */

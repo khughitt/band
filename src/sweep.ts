@@ -13,11 +13,6 @@ export interface Reason {
 	detail: string;
 }
 export type Decision = "candidate" | "not-selected" | "refused" | "unknown";
-export interface KindFilter {
-	name: string;
-	process: string;
-	size: string;
-}
 export interface TaskFacts {
 	id: string;
 	title: string;

@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
 
 /** band's records directory cannot be used on this machine; the reason names why. */
 export class RecordsUnavailable extends Error {
@@ -48,11 +47,4 @@ export function bandRecords(root: string, env: NodeJS.ProcessEnv = process.env):
 	const records = out.project.records;
 	if (!records) throw new RecordsUnavailable(`records_unpaired: ${root} has no records directory`);
 	return realpathSync(records);
-}
-
-/** A path under the records directory, which must exist. */
-export function recordsPath(root: string, relative: string, env: NodeJS.ProcessEnv = process.env): string {
-	const path = join(bandRecords(root, env), relative);
-	if (!existsSync(path)) throw new RecordsUnavailable(`${relative} does not exist in the records directory (${path})`);
-	return path;
 }

@@ -28,7 +28,6 @@ import { canonicalJson } from "../src/request.ts";
 import { settleUnderItem } from "../src/reservation-recovery.ts";
 import { tryItemLock } from "../src/resolution-store.ts";
 import { publishRevisionQuestion, reconcileRevisionQuestion } from "../src/revision/index.ts";
-import { reviewEventDigest } from "../src/revision/projection/index.ts";
 import { TASKS_BIN, type TestProject, addTask, makeProject } from "./helpers/tasks-project.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 

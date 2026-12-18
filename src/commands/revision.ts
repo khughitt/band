@@ -48,7 +48,6 @@ export const REVISION_USAGE = `  band resume <attempt-id>
 
 const ATTEMPT_ID = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 const sha = (s: Buffer | string) => createHash("sha256").update(s).digest("hex");
-const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export type RevisionCommandContext = {

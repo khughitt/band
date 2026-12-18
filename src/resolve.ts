@@ -19,7 +19,7 @@ import { loadKind, loadPolicy } from "./config.ts";
 import { ownedBytes, readDocument } from "./document.ts";
 import { type BandEvent, EventLog } from "./events.ts";
 import { parseObservationInput, recordObservation } from "./external-registration.ts";
-import { type DocumentSubject, type Issue, type Result, type Subject, parseSubject } from "./frozen-subject.ts";
+import { type Issue, type Result, type Subject, parseSubject } from "./frozen-subject.ts";
 import { computeRetryGrant } from "./grant.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { canonicalJson } from "./request.ts";
@@ -639,20 +639,6 @@ function memoizeObjectReads(root: string, run: Run): Run {
 	};
 }
 
-/** What a document's reviewer read: exactly the subject's two digests and the rubric and prompt digests (spec §7). */
-function documentPacket(packet: unknown, subject: DocumentSubject): boolean {
-	const p = packet as Record<string, unknown> | null;
-	return (
-		p !== null &&
-		typeof p === "object" &&
-		!Array.isArray(p) &&
-		same(Object.keys(p).sort(), ["digest", "inputDigest", "packetDigest", "rubricDigest"]) &&
-		Object.values(p).every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v)) &&
-		p.inputDigest === subject.inputDigest &&
-		p.digest === subject.digest
-	);
-}
-
 /** Reads frozen evidence only; never captures a current checkout or reconstructs an old review. */
 async function frozenEvidence(
 	subject: Subject,
@@ -830,12 +816,10 @@ async function frozenEvidence(
 				subject.attempt,
 			),
 		);
+		// A document whose sealed files cannot be read binds no review: its rounds are projected only from intact evidence.
+		if (subject.kind === "document") return out;
 	}
 	for (const event of events.filter((e) => e.type === "review" && e.ok === true && same(e.subject, subject))) {
-		if (subject.kind === "document" && !documentPacket(event.packet, subject)) {
-			out.issues.push(issue("review-evidence-invalid", "review packet differs from the document", subject.attempt));
-			continue;
-		}
 		const parsed = parseReview(
 			`\`\`\`band-review\n${JSON.stringify({ findings: event.findings, unverified: event.unverified, verdict: event.verdict })}\n\`\`\``,
 		);

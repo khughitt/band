@@ -18,7 +18,7 @@ import {
 	runBandLocalPair,
 } from "../context-comparison-local.ts";
 import { backendPlacement, backendSampler, logSize, qualifyLocalRoute, readLogFrom, sha256 } from "../local-proof.ts";
-import { scoreSlugCase, slugCase } from "./case.ts";
+import { scoreSlugCase } from "./case.ts";
 import { comparisonEvidence } from "./evidence.ts";
 import { prepareLocalPair } from "./fixture.ts";
 import { UNVERIFIED_FIXTURE_REVIEW, scriptedLoopbackModel } from "./synthetic-review.ts";

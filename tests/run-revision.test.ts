@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, chmodSync as fsChmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -24,7 +24,7 @@ import { activeDecisions } from "../src/resolution.ts";
 import type { ResolutionReport } from "../src/resolve.ts";
 import { parseReview } from "../src/review.ts";
 import { projectRounds } from "../src/revision/projection/index.ts";
-import { type Running, plainSpawner } from "../src/scopes.ts";
+import { plainSpawner } from "../src/scopes.ts";
 import { type CurationAttempt, curationAttempt, keepAll, reply } from "./helpers/curation.ts";
 import { FAKE_PI } from "./helpers/fake-pi.ts";
 import { decisionFixture } from "./helpers/resolution.ts";

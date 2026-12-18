@@ -14,7 +14,6 @@ import {
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	type Manifest,
 	type PilotTask,
 	WORKERS,
 	latestManifest,

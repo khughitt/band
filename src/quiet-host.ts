@@ -163,11 +163,6 @@ export function heldDetail(a: Extract<Admission, { state: "held" }>): string {
 	return `quiet-host-held: ${a.holds.map((h) => `${h.id} until ${new Date(h.expiresAt).toISOString()}`).join(", ")}`;
 }
 
-/** A launch Band may start: admitted, or unknown (said so). */
-export function started(a: Admission): a is Extract<Admission, { state: "admitted" | "unknown" }> {
-	return a.state === "admitted" || a.state === "unknown";
-}
-
 export function reportOf(a: Extract<Admission, { state: "admitted" | "unknown" }>, leave?: string): LaunchReport {
 	return {
 		id: a.id,

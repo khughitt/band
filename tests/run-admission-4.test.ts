@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { bandRun } from "../src/run.ts";
 import { TasksCli } from "../src/tasks-cli.ts";
 import { events, authorize, facts, handback, hello, run, setup } from "./helpers/run.ts";
-import { TASKS_BIN, addTask, makeProject } from "./helpers/tasks-project.ts";
+import { addTask, makeProject } from "./helpers/tasks-project.ts";
 
 it.each([false, true])(
 	"a retry preflight refusal preserves its grant with cleanup failure=%s",
@@ -46,7 +46,7 @@ it.each([false, true])(
 it("a refused claim keeps consumption and ends its own untouched replacement", async () => {
 	const p = await makeProject();
 	const id = await addTask(p, "Add hello.txt");
-	const { deps, policyPath, dir } = setup(p, hello);
+	const { deps, policyPath } = setup(p, hello);
 	const first = await run(id, policyPath, deps);
 	expect(first.ended, first.detail).toBe("completed");
 	handback(p, id);

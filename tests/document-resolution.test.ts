@@ -417,6 +417,22 @@ describe("a document subject through resolution", () => {
 		expect(evidenceOf(report, intact.a.id)?.issues).toEqual([]);
 	});
 
+	it("binds no recorded review to a document whose sealed files are corrupted", async () => {
+		const f = await project();
+		const { a } = await documentAttempt(f, {
+			review: { findings: [{ severity: "P1", file: "proposal", line: null, summary: "unsupported", fix: "cite" }] },
+		});
+		rmSync(join(a.dir, "proposal.json"));
+		writeFileSync(join(a.dir, "proposal.json"), "{}");
+		const { report } = await f.inspect();
+		expect(evidenceOf(report, a.id)).toMatchObject({
+			reviewBound: false,
+			findingRefs: [],
+			issues: [{ check: "frozen-evidence-unavailable" }],
+		});
+		expect(checks(evidenceOf(report, a.id)?.issues ?? [])).toEqual(["frozen-evidence-unavailable"]);
+	});
+
 	it("binds a review only to the exact subject and packet", async () => {
 		const f = await project();
 		const exact = await documentAttempt(f);
