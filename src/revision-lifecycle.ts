@@ -22,7 +22,7 @@ import { type RevisionInbox, relayInbox } from "./conversation/index.ts";
 import { type FrozenInput, type SealedInput, recheckInput, revisionDocumentAttempt } from "./curation/index.ts";
 import type { SourceId } from "./decision.ts";
 import { ownedBytes } from "./document.ts";
-import { bandEnv, which, workEnv, writeTasksShim } from "./environment.ts";
+import { bandEnv, relayEnv, which, workEnv, writeTasksShim } from "./environment.ts";
 import { EventLog } from "./events.ts";
 import { type Overrides, computeGrant, kindDigest } from "./grant.ts";
 import { checkLocalQualification } from "./local.ts";
@@ -369,7 +369,7 @@ export async function resumeAttempt(
 		try {
 			inbox = ctx.runDeps?.inbox
 				? ctx.runDeps.inbox(dir, storedQ.questionRoute)
-				: relayInbox(ctx.runDeps?.relayBin ?? which("relay", ctx.env.PATH ?? ""), bandEnv(ctx.env), dir);
+				: relayInbox(ctx.runDeps?.relayBin ?? which("relay", ctx.env.PATH ?? ""), relayEnv(ctx.env), dir);
 		} catch (error) {
 			return {
 				exitCode: 1,
@@ -873,7 +873,7 @@ export async function cancelRevisionAttempt(
 			try {
 				inbox = ctx.runDeps?.inbox
 					? ctx.runDeps.inbox(dir, q.questionRoute)
-					: relayInbox(ctx.runDeps?.relayBin ?? which("relay", ctx.env.PATH ?? ""), bandEnv(ctx.env), dir);
+					: relayInbox(ctx.runDeps?.relayBin ?? which("relay", ctx.env.PATH ?? ""), relayEnv(ctx.env), dir);
 			} catch (inboxError) {
 				return {
 					exitCode: 1,

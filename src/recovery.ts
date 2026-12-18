@@ -29,7 +29,7 @@ import { type RevisionInbox, relayInbox } from "./conversation/index.ts";
 import { type FrozenInput, recheckInput } from "./curation/index.ts";
 import { type Decision, type SourceId, decisionDigest, parseDecision } from "./decision.ts";
 import { ownedBytes } from "./document.ts";
-import { bandEnv, insideScope, which } from "./environment.ts";
+import { bandEnv, insideScope, relayEnv, which } from "./environment.ts";
 import { type BandEvent, EventLog } from "./events.ts";
 import type { Issue } from "./frozen-subject.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
@@ -429,7 +429,7 @@ async function recoverUnderItem(
 				try {
 					inbox = d.inbox
 						? d.inbox(a.dir, pendingQuestion.questionRoute)
-						: relayInbox(which("relay", d.env.PATH ?? ""), bandEnv(d.env), a.dir);
+						: relayInbox(which("relay", d.env.PATH ?? ""), relayEnv(d.env), a.dir);
 				} catch {
 					inbox = null;
 				}

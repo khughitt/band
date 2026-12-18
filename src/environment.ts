@@ -53,6 +53,11 @@ export function bandEnv(
 	return env;
 }
 
+/** band's own calls to Relay: bandEnv plus Relay's state-directory override (docs/attempts.md#quiet-host-holds). */
+export function relayEnv(base: NodeJS.ProcessEnv): Record<string, string> {
+	return pick(base, [...BASE_ALLOW, "PATH", "RELAY_STATE_DIR"]);
+}
+
 export interface WorkEnvOptions {
 	base: NodeJS.ProcessEnv;
 	shimDir: string;
