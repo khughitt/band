@@ -238,6 +238,25 @@ describe("bandRun", () => {
 			},
 		});
 	});
+	it("settles with not-passed and parks cleanly when the review rubric file is missing", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "Add hello.txt");
+		const { deps, policyPath } = setup(p, hello);
+		const bandRoot = tmpDir();
+		mkdirSync(join(bandRoot, "kinds"));
+		writeFileSync(join(bandRoot, "kinds/code-xs.toml"), readFileSync(join(deps.bandRoot, "kinds/code-xs.toml")));
+		deps.bandRoot = bandRoot;
+		const r = await run(id, policyPath, deps);
+		expect(r, r.detail).toMatchObject({ ended: "completed", exitCode: 0, verdict: { outcome: "not-passed" } });
+		const ev = events(deps, r.attemptId);
+		expect(ev.some((e) => e.type === "review-started")).toBe(false);
+		expect(ev.find((e) => e.type === "review")).toMatchObject({
+			ok: false,
+			reason: expect.stringMatching(/^reviewer preparation:/),
+		});
+		const s = await p.tasks.showNoFetch(id);
+		expect(s.park).toMatchObject({ waiting_on: "user", reason: "review", session: `band:${r.attemptId}` });
+	});
 	it("fails the verdict when the reviewer pi selects is not the granted one", async () => {
 		const p = await makeProject();
 		const id = await addTask(p, "x");

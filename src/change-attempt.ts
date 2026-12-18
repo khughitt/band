@@ -389,26 +389,27 @@ export async function runChangeAttempt(a: Attempt, c: ChangeAttemptInput): Promi
 					signal: c.signal,
 				});
 			} else {
-				const rubricBytes = readFileSync(rubricPath);
-				const rubric = {
-					path: c.kind.review.rubric,
-					sha256: createHash("sha256").update(rubricBytes).digest("hex"),
-				};
 				review = await runReview(a, c.spawner, {
 					pi: c.pi,
 					piVersion: c.piVersion,
 					grant: c.grant,
 					wsPath: ws.path,
 					env: c.work,
-					rubric,
 					prompt: () => {
 						const agentsPath = join(ws.path, "AGENTS.md");
-						return reviewPrompt(
-							promptData(
-								existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null,
-								new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rubricBytes),
+						const rubricBytes = readFileSync(rubricPath);
+						return {
+							text: reviewPrompt(
+								promptData(
+									existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null,
+									new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rubricBytes),
+								),
 							),
-						);
+							rubric: {
+								path: c.kind.review.rubric,
+								sha256: createHash("sha256").update(rubricBytes).digest("hex"),
+							},
+						};
 					},
 					checkClaim: c.checkReviewClaim,
 					tools: REVIEW_TOOLS,

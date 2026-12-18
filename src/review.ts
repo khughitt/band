@@ -260,7 +260,7 @@ interface ReviewInput {
 	grant: Grant;
 	wsPath: string;
 	env: Record<string, string>;
-	prompt: () => string;
+	prompt: () => string | { text: string; rubric?: ReviewRubric };
 	checkClaim: () => Promise<void>;
 	/** The reviewer's tools: `REVIEW_TOOLS` for a code review, none for a document packet. */
 	tools: readonly string[];
@@ -297,8 +297,14 @@ export async function runReview(a: Attempt, spawner: Spawner, i: ReviewInput): P
 	const grant = i.grant;
 	if (!isPiReviewGrant(grant)) return fail("review-route-not-enabled");
 	let prompt: string;
+	let rubric = i.rubric;
 	try {
-		prompt = i.prompt();
+		const built = i.prompt();
+		if (typeof built === "string") prompt = built;
+		else {
+			prompt = built.text;
+			rubric = built.rubric ?? rubric;
+		}
 		await i.checkClaim();
 		prepared = preparePiReviewer(
 			a,
@@ -340,6 +346,7 @@ export async function runReview(a: Attempt, spawner: Spawner, i: ReviewInput): P
 			...i,
 			grant,
 			prompt,
+			rubric,
 			assigned: effortLookup.status === "assigned",
 			thinking,
 			revision: i.revision,

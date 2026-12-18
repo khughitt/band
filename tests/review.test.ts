@@ -447,6 +447,26 @@ describe("runReview", () => {
 			rubric,
 		});
 	});
+	it("records rubric returned from the prompt builder on review-started", async () => {
+		const promptRecord = join(tmpDir(), "prompt.txt");
+		const { a, spawner, input } = reviewCase({
+			turns: [{ tokens: 5, cost: 0.01 }],
+			finalText: cleanReply,
+			promptRecord,
+		});
+		const sha256 = createHash("sha256").update("lazy rubric\n").digest("hex");
+		const rubric = { path: "rubrics/code-review.md", sha256 };
+		const result = await runReview(a, spawner, {
+			...input,
+			prompt: () => ({ text: "built prompt text", rubric }),
+		});
+		expect(result.ok).toBe(true);
+		expect(readFileSync(promptRecord, "utf8")).toBe("built prompt text");
+		expect(a.log.read().events.find((e) => e.type === "review-started")).toMatchObject({
+			model: "p/reviewer",
+			rubric,
+		});
+	});
 	it("reviews a document packet with no tools, no effort draw and extra review-started fields", async () => {
 		const promptRecord = join(tmpDir(), "prompt.txt");
 		const { a, spawner, input, recordPath } = reviewCase({
