@@ -26,7 +26,7 @@ import {
 	reserveAdmission,
 	verifyAdmission,
 } from "./admission/index.ts";
-import { type Attempt, createAttempt, openLocked, setState } from "./attempts.ts";
+import { type Attempt, createAttempt, openLocked } from "./attempts.ts";
 import { captureCommand, observedControl } from "./capture.ts";
 import { runChangeAttempt } from "./change-attempt.ts";
 import { type Kind, type Policy, isRevisionKind, loadKind, loadPolicy } from "./config.ts";
@@ -48,6 +48,7 @@ import { preflight } from "./preflight.ts";
 import { type LaunchReport, type Launcher, heldDetail, reportOf } from "./quiet-host.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
+import { messageOf, reportTerminalAttempt } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
 import { consumeRetry, tryItemLock } from "./resolution-store.ts";
 import {
@@ -228,11 +229,6 @@ const cancelledAtStart: Outcome = {
 	detail: "quiet-host: cancelled during launch admission",
 	exitCode: 130,
 };
-
-const messageOf = (error: unknown): string =>
-	error instanceof AggregateError
-		? `${error.message}: ${error.errors.map(messageOf).join("; ")}`
-		: String((error as Error)?.message ?? error);
 
 async function attempt(
 	o: RunOptions,
@@ -1093,86 +1089,27 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 		note: string,
 		park: { next: string; reason: "review" | "environment" | "session" },
 	): Promise<Outcome> => {
-		setState(a, "reporting");
-		const events = a.log.read().events;
-		writeFileSync(
-			c.reportPath,
-			renderReport(events, {
-				userFileChanges: userFileChanges(events),
-				ended: "unfinished (reporting pending; recovery finishes it)",
-				resolution: c.resolution,
-				sourceStatus: c.sourceStatus,
-				attemptId: a.id,
-				attemptDir: a.dir,
-			}),
-		);
-		let writeError: unknown;
-		const failures: unknown[] = [];
-		try {
-			await c.write({ kind: "note", text: note });
-			await c.write({ kind: "park", ...park });
-		} catch (error) {
-			writeError = error;
-			failures.push(error);
-		}
-		// Every exit sweeps, including source-write failure: recovery owns the unresolved record, not live children.
-		try {
-			await d.stopUnits(a.id, bandEnv(d.env));
-		} catch (error) {
-			failures.push(error);
-			try {
-				a.log.append("cleanup-failed", { detail: messageOf(error) });
-			} catch (logError) {
-				failures.push(logError);
-			}
-		}
-		if (failures.length) {
-			try {
-				a.log.append("error", { message: failures.map(messageOf).join("; ") });
-			} catch (logError) {
-				failures.push(logError);
-			}
-
-			try {
-				const now = a.log.read().events;
-				writeFileSync(
-					c.reportPath,
-					renderReport(now, {
-						userFileChanges: userFileChanges(now),
-						ended: writeError
-							? "unfinished (a write to the task failed; recovery finishes it)"
-							: "unfinished (scope cleanup failed; recovery finishes it)",
-						resolution: c.resolution,
-						sourceStatus: c.sourceStatus,
-						attemptId: a.id,
-						attemptDir: a.dir,
-					}),
-				);
-			} catch (reportError) {
-				failures.push(reportError);
-			}
+		const reported = await reportTerminalAttempt({
+			attempt: a,
+			reportPath: c.reportPath,
+			ended,
+			resolution: c.resolution,
+			sourceStatus: c.sourceStatus,
+			writeTask: async () => {
+				await c.write({ kind: "note", text: note });
+				await c.write({ kind: "park", ...park });
+			},
+			stopUnits: () => d.stopUnits(a.id, bandEnv(d.env)),
+		});
+		if (!reported.ok)
 			return {
 				attemptId: a.id,
 				ended: "unfinished",
 				verdict,
 				reportPath: c.reportPath,
-				detail: failures.map(messageOf).join("; "),
-				exitCode: writeError ? 4 : 5,
+				detail: reported.detail,
+				exitCode: reported.exitCode,
 			};
-		}
-		const final = a.log.read().events;
-		writeFileSync(
-			c.reportPath,
-			renderReport(final, {
-				userFileChanges: userFileChanges(final),
-				ended,
-				resolution: c.resolution,
-				sourceStatus: c.sourceStatus,
-				attemptId: a.id,
-				attemptDir: a.dir,
-			}),
-		);
-
 		return c.done(ended, exitCode, verdict);
 	};
 

@@ -17,6 +17,7 @@ import type { CodeSubject } from "./frozen-subject.ts";
 import type { Grant } from "./grant.ts";
 import { shortId } from "./ids.ts";
 import { type LoreSource, resolveLore, selectWorkerInstructions } from "./lore.ts";
+import { messageOf } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
 import type { FixDetails } from "./resolution.ts";
 import { reviewCaptured, reviewEvent, reviewPrompt, reviewStatus, routedReviewFields, runReview } from "./review.ts";
@@ -90,11 +91,6 @@ export interface ChangeAttemptInput {
 		park: { next: string; reason: "review" | "environment" | "session" },
 	) => Promise<ChangeAttemptOutcome>;
 }
-
-const messageOf = (error: unknown): string =>
-	error instanceof AggregateError
-		? `${error.message}: ${error.errors.map(messageOf).join("; ")}`
-		: String((error as Error)?.message ?? error);
 
 /** Whether the evidence describes the tree and the reviewer may read it (docs/attempts.md#checks-and-review). */
 export function reviewable(i: {

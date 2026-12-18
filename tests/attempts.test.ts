@@ -267,6 +267,7 @@ describe("readAttemptSummaries", () => {
 			"recovery.ts",
 			"run.ts",
 			"change-attempt.ts",
+			"reporting.ts",
 			"review.ts",
 		];
 		for (const rel of touchedCallers) {

@@ -15,7 +15,7 @@ import {
 	readAdmission,
 	repairAdmission,
 } from "./admission/index.ts";
-import { type Attempt, openLocked, setState } from "./attempts.ts";
+import { type Attempt, openLocked } from "./attempts.ts";
 import { captureCommand } from "./capture.ts";
 import { isRevisionKind, loadKind, loadPolicy } from "./config.ts";
 import { type RevisionInbox, relayInbox } from "./conversation/index.ts";
@@ -28,6 +28,7 @@ import { checkLocalQualification } from "./local.ts";
 import { type LockHandle, tryLock } from "./lock.ts";
 import { recoverOne, settleRecordedReservation, userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
+import { type TerminalReport, reportTerminalAttempt } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
 import { settleUnderItem } from "./reservation-recovery.ts";
 import { tryItemLock } from "./resolution-store.ts";
@@ -153,6 +154,7 @@ function recordedDisposition(attemptId: string, dir: string, events: ReturnType<
 	};
 }
 
+/** A revision attempt's terminal report, its note and park (each after a claim check when asked), then its `ended` event. */
 async function reportRevisionTerminal(i: {
 	attempt: Attempt;
 	tasks: TasksCli;
@@ -164,88 +166,31 @@ async function reportRevisionTerminal(i: {
 	reportPath: string;
 	ended: string;
 	endedDetail?: string;
-	verdict: Verdict;
 	verifyClaimFirst?: boolean;
-}): Promise<{ ok: true } | { ok: false; exitCode: 4 | 5; detail: string }> {
-	setState(i.attempt, "reporting");
-	const preEvents = i.attempt.log.read().events;
-	writeFileSync(
-		i.reportPath,
-		renderReport(preEvents, {
-			userFileChanges: userFileChanges(preEvents),
-			ended: "unfinished (reporting pending; recovery finishes it)",
+}): Promise<TerminalReport> {
+	const verifyClaim = async (write: "note" | "park") => {
+		if (!i.verifyClaimFirst) return;
+		await verifyTaskClaim({
+			read: () => i.tasks.showNoFetch(i.taskId),
 			attemptId: i.attempt.id,
-			attemptDir: i.attempt.dir,
-		}),
-	);
-	let writeError: unknown;
-	const failures: unknown[] = [];
-	try {
-		if (i.verifyClaimFirst) {
-			await verifyTaskClaim({
-				read: () => i.tasks.showNoFetch(i.taskId),
-				attemptId: i.attempt.id,
-				taskId: i.taskId,
-				log: i.attempt.log,
-				write: "note",
-			});
-		}
-		await writeToTask(i.attempt, i.tasks, i.taskId, { kind: "note", text: i.note });
-		if (i.verifyClaimFirst) {
-			await verifyTaskClaim({
-				read: () => i.tasks.showNoFetch(i.taskId),
-				attemptId: i.attempt.id,
-				taskId: i.taskId,
-				log: i.attempt.log,
-				write: "park",
-			});
-		}
-		await writeToTask(i.attempt, i.tasks, i.taskId, { kind: "park", ...i.park });
-	} catch (error) {
-		writeError = error;
-		failures.push(error);
-	}
-	try {
-		await i.stopUnits(i.attempt.id, bandEnv(i.env));
-	} catch (error) {
-		failures.push(error);
-		try {
-			i.attempt.log.append("cleanup-failed", { detail: msg(error) });
-		} catch (logError) {
-			failures.push(logError);
-		}
-	}
-	if (failures.length) {
-		const detail = failures.map(msg).join("; ");
-		try {
-			i.attempt.log.append("error", { message: detail });
-		} catch {}
-		try {
-			const nowEvents = i.attempt.log.read().events;
-			writeFileSync(
-				i.reportPath,
-				renderReport(nowEvents, {
-					userFileChanges: userFileChanges(nowEvents),
-					ended: writeError
-						? "unfinished (a write to the task failed; recovery finishes it)"
-						: "unfinished (scope cleanup failed; recovery finishes it)",
-					attemptId: i.attempt.id,
-					attemptDir: i.attempt.dir,
-				}),
-			);
-		} catch {}
-		return { ok: false, exitCode: writeError ? 4 : 5, detail };
-	}
-	const finalEvents = i.attempt.log.read().events;
-	writeFileSync(
-		i.reportPath,
-		renderReport(finalEvents, {
-			userFileChanges: userFileChanges(finalEvents),
-			ended: i.ended,
-			attemptId: i.attempt.id,
-			attemptDir: i.attempt.dir,
-		}),
-	);
+			taskId: i.taskId,
+			log: i.attempt.log,
+			write,
+		});
+	};
+	const reported = await reportTerminalAttempt({
+		attempt: i.attempt,
+		reportPath: i.reportPath,
+		ended: i.ended,
+		writeTask: async () => {
+			await verifyClaim("note");
+			await writeToTask(i.attempt, i.tasks, i.taskId, { kind: "note", text: i.note });
+			await verifyClaim("park");
+			await writeToTask(i.attempt, i.tasks, i.taskId, { kind: "park", ...i.park });
+		},
+		stopUnits: () => i.stopUnits(i.attempt.id, bandEnv(i.env)),
+	});
+	if (!reported.ok) return reported;
 	i.attempt.log.append("ended", {
 		reason: i.ended,
 		...(i.endedDetail ? { detail: i.endedDetail } : {}),
@@ -579,7 +524,6 @@ export async function resumeAttempt(
 				reportPath,
 				ended: endReason,
 				endedDetail: `clarification closed: ${rec.reason}`,
-				verdict,
 			});
 			if (!reported.ok) {
 				return {
@@ -704,7 +648,6 @@ export async function resumeAttempt(
 			env: ctx.env,
 			reportPath,
 			ended: revOut.ended,
-			verdict: revOut.verdict,
 			verifyClaimFirst: true,
 		});
 		if (!reportedR2.ok) {
@@ -1064,7 +1007,6 @@ export async function cancelRevisionAttempt(
 				env: ctx.env,
 				reportPath,
 				ended: "cancelled",
-				verdict,
 			});
 			if (!reportedCancel.ok) {
 				return {
