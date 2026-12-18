@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { loadKind, loadPolicy } from "../src/config.ts";
-import { tryLock } from "../src/lock.ts";
+import { type LockHandle, tryLock } from "../src/lock.ts";
 import { classifyRetryReasons, projectResolution, readResolution, tryItemLock } from "../src/resolution/index.ts";
 import { bandRun } from "../src/run.ts";
 import { plainSpawner } from "../src/scopes.ts";
@@ -60,12 +60,27 @@ it("holds item/current/predecessor locks through preflight and consumption, then
 	let current: string | null = null;
 	let probed = false;
 	let claimed = false;
+	let contextProbed = false;
+	// Releases a lock the probe wins, so a failed expectation does not also block the run's admission settlement.
+	const held = (lock: LockHandle | null) => {
+		lock?.release();
+		return lock === null;
+	};
+	const itemHeld = () => held(tryItemLock(deps.attemptsRoot, source));
+	const attemptHeld = (id: string | null) => held(tryLock(join(deps.attemptsRoot, id as string, "lock")));
 	deps.readFact = async (fact) => {
+		// The worker context reads facts too, once the claim and the workspace are recorded and the item is released.
+		if (claimed) {
+			expect(itemHeld()).toBe(false);
+			expect(attemptHeld(current)).toBe(true);
+			contextProbed = true;
+			return facts(fact);
+		}
 		current = readdirSync(deps.attemptsRoot).find((a) => a !== first.attemptId) as string;
 		expect(current).toBeTruthy();
-		expect(tryItemLock(deps.attemptsRoot, source)).toBeNull();
-		expect(tryLock(join(deps.attemptsRoot, current, "lock"))).toBeNull();
-		expect(tryLock(join(deps.attemptsRoot, first.attemptId as string, "lock"))).toBeNull();
+		expect(itemHeld()).toBe(true);
+		expect(attemptHeld(current)).toBe(true);
+		expect(attemptHeld(first.attemptId)).toBe(true);
 		expect(events(deps, first.attemptId).some((e) => e.type === "retry-consumed")).toBe(false);
 		probed = true;
 		return facts(fact);
@@ -77,18 +92,17 @@ it("holds item/current/predecessor locks through preflight and consumption, then
 		...binding
 	) {
 		expect(events(deps, first.attemptId).find((e) => e.type === "retry-consumed")?.replacement).toBe(current);
-		expect(tryLock(join(deps.attemptsRoot, current as string, "lock"))).toBeNull();
-		expect(tryItemLock(deps.attemptsRoot, source)).toBeNull();
+		expect(attemptHeld(current)).toBe(true);
+		expect(attemptHeld(first.attemptId)).toBe(true);
+		expect(itemHeld()).toBe(true);
 		claimed = true;
 		const receipt = await original.call(this, taskId, ...binding);
 		return receipt;
 	});
 	deps.spawner = (spec) => {
 		if (spec.unit.includes("-worker-")) {
-			const lock = tryItemLock(deps.attemptsRoot, source);
-			expect(lock).not.toBeNull();
-			lock?.release();
-			expect(tryLock(join(deps.attemptsRoot, current as string, "lock"))).toBeNull();
+			expect(itemHeld()).toBe(false);
+			expect(attemptHeld(current)).toBe(true);
 		}
 		return plainSpawner(spec);
 	};
@@ -98,7 +112,7 @@ it("holds item/current/predecessor locks through preflight and consumption, then
 			deps,
 		);
 		expect(result, result.detail).toMatchObject({ ended: "completed" });
-		expect(probed && claimed).toBe(true);
+		expect({ probed, claimed, contextProbed }).toEqual({ probed: true, claimed: true, contextProbed: true });
 	} finally {
 		spy.mockRestore();
 	}
