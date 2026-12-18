@@ -10,6 +10,16 @@ export type AttemptState = "preparing" | "working" | "verifying" | "reviewing" |
 /** The outcome an attempt's `verdict` event records. */
 export type VerdictOutcome = "incomplete" | "passed" | "not-passed";
 
+const VERDICT_OUTCOMES: readonly VerdictOutcome[] = ["incomplete", "passed", "not-passed"];
+
+/** The last `verdict` event's validated outcome, or null when absent or invalid (docs/resolution-records.md#observations). */
+export function agentVerdictOf(events: readonly BandEvent[]): VerdictOutcome | null {
+	const outcome = events.findLast((e) => e.type === "verdict")?.outcome;
+	return typeof outcome === "string" && (VERDICT_OUTCOMES as readonly string[]).includes(outcome)
+		? (outcome as VerdictOutcome)
+		: null;
+}
+
 export interface RunnerIdentity {
 	pid: number;
 	startTicks: string;
@@ -219,7 +229,7 @@ export interface AttemptSummary {
 	claimRefused: boolean;
 	reported: boolean;
 	ended: string | null;
-	verdict: string | null;
+	verdict: VerdictOutcome | null;
 	branch: string | null;
 	branchPoint: string | null;
 	tornTail: boolean;
@@ -283,7 +293,7 @@ export function readAttemptSummaries(root: string): AttemptStore {
 				claimRefused: has("claim-refused"),
 				reported: has("reported"),
 				ended: ended ? (text(ended.reason) ?? "unknown") : null,
-				verdict: text(find("verdict")?.outcome),
+				verdict: agentVerdictOf(events),
 				branch: text(ws?.branch),
 				branchPoint: text(ws?.branchPoint),
 				tornTail,

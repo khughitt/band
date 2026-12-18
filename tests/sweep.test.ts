@@ -5,7 +5,7 @@ import { loadKind } from "../src/config.ts";
 import { decisionDigest } from "../src/decision.ts";
 import { kindDigest } from "../src/grant.ts";
 import { buildRequest } from "../src/request.ts";
-import { projectResolution } from "../src/resolution/index.ts";
+import { projectResolution, resolutionReport } from "../src/resolution/index.ts";
 import { buildReport, decideTask, exitStatus, reviewCapacity } from "../src/sweep.ts";
 import {
 	ATTEMPT,
@@ -631,6 +631,43 @@ describe("R1 disposition rows and explicit single-use variants", () => {
 		expect(JSON.stringify(report)).not.toContain("/local/manifest.json");
 		expect(JSON.stringify(report)).not.toContain("/private/check.log");
 		expect(JSON.stringify(report)).not.toContain("/private/artifact.json");
+	});
+	it.each([
+		{
+			label: "multiple verdicts takes the last valid outcome",
+			verdicts: [{ outcome: "passed" }, { outcome: "not-passed" }],
+			expected: "not-passed",
+		},
+		{
+			label: "valid then invalid verdict returns null",
+			verdicts: [{ outcome: "passed" }, { outcome: "bogus" }],
+			expected: null,
+		},
+		{
+			label: "invalid verdict string returns null instead of leaking raw text",
+			verdicts: [{ outcome: "/private/leak" }],
+			expected: null,
+		},
+		{
+			label: "non-string verdict outcome returns null",
+			verdicts: [{ outcome: 42 }],
+			expected: null,
+		},
+		{
+			label: "absent verdict returns null",
+			verdicts: [],
+			expected: null,
+		},
+	])("matches resolve agentVerdict when $label", ({ verdicts, expected }) => {
+		const { i, o, local } = setup(true);
+		local.events = local.events.filter((e) => e.type !== "verdict");
+		for (const v of verdicts) local.events.push({ type: "verdict", at: "", ...v });
+		const review = { cap: 2, outstanding: 0, headroom: 2, lower_bound: false, attempts: [], uncertain: [] };
+		const sweepReport = decideTask(snap(), { ...o, resolution: projectResolution(i) }, review);
+		const resolveOut = resolutionReport(i, review);
+		expect(sweepReport.attempts[0].agentVerdict).toBe(expected);
+		expect(resolveOut.resolution.attempts[0].agentVerdict).toBe(expected);
+		expect(sweepReport.attempts[0].agentVerdict).toBe(resolveOut.resolution.attempts[0].agentVerdict);
 	});
 });
 

@@ -168,8 +168,8 @@ A decision has `project`, `ref`, `title` (null when unreadable), `action`, `deci
 `claim`, or for a document kind `preflight`, `input freeze`, `claim`; otherwise empty), `retry` (`required`, `common` issues, `grants[]` `{id,
 issues}`; null without a resolution), `observations` (integration observations), and
 `attempts[]` with `id`, `subject`, `judgment`, `integration` (its state), `ended`,
-`countsReview` (true, false or `"unknown"`) and `agentVerdict` (the `verdict` outcome,
-or null). [Observations](resolution-records.md#observations) defines the `retry`,
+`countsReview` (true, false or `"unknown"`) and `agentVerdict` (the last validated
+`verdict` outcome, or null). [Observations](resolution-records.md#observations) defines the `retry`,
 `observations`, `judgment` and `integration` values.
 
 Exit 0: the sweep completed; every decision, `unknown` included, is normal output.
