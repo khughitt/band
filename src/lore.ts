@@ -49,14 +49,6 @@ export function loreLauncher(tasksBin: string, env: Record<string, string | unde
 
 export type LoreSource = { launcher: string; revision: string };
 
-export interface SelectionPin {
-	revision: string;
-	selector: string;
-	artifact: string;
-	manifest: string;
-	applicability: string | null;
-}
-
 export interface WorkerSelection {
 	bytes: Buffer;
 	record: Record<string, unknown>;
@@ -124,7 +116,6 @@ export async function selectWorkerInstructions(i: {
 	dir: string;
 	env: Record<string, string>;
 	signal?: AbortSignal;
-	comparison?: { arm: "full" | "selected"; pin: SelectionPin };
 	capture?: typeof captureCommand;
 }): Promise<WorkerSelection> {
 	const capture = i.capture ?? captureCommand;
@@ -136,11 +127,10 @@ export async function selectWorkerInstructions(i: {
 		}
 	};
 	await checkRevision();
-	const ctx = i.comparison?.arm === "full" ? { schema: 1, name: "band-full-control" } : i.context;
 	const scratch = mkdtempSync(join(i.dir, ".selection-"));
 	const contextFile = join(scratch, "context.json");
 	const recordFile = join(scratch, "record.json");
-	writeFileSync(contextFile, JSON.stringify(ctx), { flag: "wx", mode: 0o600 });
+	writeFileSync(contextFile, JSON.stringify(i.context), { flag: "wx", mode: 0o600 });
 	const result = await capture(
 		i.source.launcher,
 		["context", "select", "--context", contextFile, "--record", recordFile],
@@ -165,7 +155,8 @@ export async function selectWorkerInstructions(i: {
 	) {
 		throw new Error("Lore selection must be live and replayable at the pinned revision");
 	}
-	if (canonicalJson(r.context) !== canonicalJson(ctx)) throw new Error("Lore selection record has the wrong context");
+	if (canonicalJson(r.context) !== canonicalJson(i.context))
+		throw new Error("Lore selection record has the wrong context");
 	if (
 		corpus.artifact_sha256 !== fullDigest ||
 		!full.equals(readFileSync(i.globalPath)) ||
@@ -182,20 +173,6 @@ export async function selectWorkerInstructions(i: {
 		throw new Error("Lore selection output differs from its record");
 	}
 	checkRules(r.rules);
-	if (i.comparison) {
-		const { pin, arm } = i.comparison;
-		if (
-			pin.revision !== selector.commit ||
-			pin.selector !== selector.sha256 ||
-			pin.artifact !== fullDigest ||
-			pin.manifest !== corpus.manifest_sha256 ||
-			pin.applicability !== corpus.applicability_sha256
-		) {
-			throw new Error("Lore selection differs from comparison pins");
-		}
-		if (arm === "full" && !result.rawOut.equals(full))
-			throw new Error("Full comparison output differs from the corpus");
-	}
 	await checkRevision();
 	i.signal?.throwIfAborted();
 	rmSync(scratch, { recursive: true });

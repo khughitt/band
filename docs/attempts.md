@@ -434,10 +434,6 @@ and tasks configuration, the policy, `~/.pi/agent`) and enters `working`.
   session whose scope failed), usage, `usageComplete`, exit, local `before`/`after`,
   commits, status, and the provider configuration after the session with its changes.
   `runtime-context` records the context Pi persisted in its first system message.
-  The offline comparison harness also checks later section patches against the
-  delivered global file and independent project guide, and reconciles the two Pi
-  transcripts' input, cache and output counts against each role's terminal stats.
-  An absent or mismatched receipt leaves the comparison arm unusable.
 
 ## Checks and review
 

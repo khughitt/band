@@ -139,25 +139,6 @@ it.skipIf(!candidate)("selects from the real candidate Lore checkout with the Ba
 		manifest_sha256: string;
 		applicability_sha256: string;
 	};
-	const selector = selected.record.selector as { sha256: string };
-	const control = await selectWorkerInstructions({
-		source: { launcher: join(root, "bin", "lore"), revision },
-		globalPath,
-		context,
-		dir: tmpDir(),
-		env,
-		comparison: {
-			arm: "full",
-			pin: {
-				revision,
-				selector: selector.sha256,
-				artifact: corpus.artifact_sha256,
-				manifest: corpus.manifest_sha256,
-				applicability: corpus.applicability_sha256,
-			},
-		},
-	});
-	expect(control.bytes.equals(full)).toBe(true);
 	console.log(
 		JSON.stringify({ revision, corpus, selectedBytes: selected.bytes.length, fullBytes: full.length, omissions }),
 	);
