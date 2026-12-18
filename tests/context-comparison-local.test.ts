@@ -9,38 +9,43 @@ import { smokeCommand } from "../scripts/smoke.ts";
 import { initFixtureGit } from "./helpers/tasks-project.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
-it("isolates even a checker with writable fixture files from the controller TCP listener", async () => {
-	const server = createServer((_req, reply) => reply.end("controller"));
-	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-	const addr = server.address();
-	if (!addr || typeof addr === "string") throw Error("missing canary port");
-	const root = tmpDir();
-	const cert = join(root, "unused.cert");
-	writeFileSync(cert, "");
-	try {
-		const spawner = privateLocalSpawner({ writable: [root], readonly: [], reviewerCert: cert });
-		const result = await smokeCommand(spawner, {
-			unit: "fixture-isolation-probe",
-			cwd: root,
-			env: { PATH: "/usr/bin", HOME: root },
-			timeoutMs: 4000,
-			output: "pipe",
-			argv: [
-				"/usr/bin/sh",
-				"-ec",
-				'if curl -fsS --max-time 2 "$1" >/dev/null 2>&1; then echo reachable; else echo denied; fi',
-				"canary",
-				`http://127.0.0.1:${addr.port}`,
-			],
-		});
-		expect(result.toString().trim()).toBe("denied");
-	} finally {
-		server.closeAllConnections();
-		await new Promise<void>((resolve) => server.close(() => resolve()));
-	}
-});
+const hostEnabled = process.env.BAND_TEST_CONTEXT_COMPARISON_HOST === "1";
 
-it.each([
+it.runIf(hostEnabled)(
+	"isolates even a checker with writable fixture files from the controller TCP listener",
+	async () => {
+		const server = createServer((_req, reply) => reply.end("controller"));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw Error("missing canary port");
+		const root = tmpDir();
+		const cert = join(root, "unused.cert");
+		writeFileSync(cert, "");
+		try {
+			const spawner = privateLocalSpawner({ writable: [root], readonly: [], reviewerCert: cert });
+			const result = await smokeCommand(spawner, {
+				unit: "fixture-isolation-probe",
+				cwd: root,
+				env: { PATH: "/usr/bin", HOME: root },
+				timeoutMs: 4000,
+				output: "pipe",
+				argv: [
+					"/usr/bin/sh",
+					"-ec",
+					'if curl -fsS --max-time 2 "$1" >/dev/null 2>&1; then echo reachable; else echo denied; fi',
+					"canary",
+					`http://127.0.0.1:${addr.port}`,
+				],
+			});
+			expect(result.toString().trim()).toBe("denied");
+		} finally {
+			server.closeAllConnections();
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	},
+);
+
+it.runIf(hostEnabled).each([
 	{ failure: "an ignored dependency", error: "No module named 'helper'", mutates: false },
 	{ failure: "a gate that rewrites the implementation", error: "Read-only file system", mutates: true },
 ])("rejects an artifact that passes in the worker checkout using $failure", async ({ error, mutates }) => {

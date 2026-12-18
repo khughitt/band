@@ -52,6 +52,13 @@ The offline review card host checks are
 They require Bubblewrap PID and network namespaces and Linux pidfds. Portable
 checks run in hosted CI with the host cases skipped. See `docs/review.md`.
 
+The local-trial Bubblewrap sandbox host checks are
+`BAND_TEST_CONTEXT_COMPARISON_HOST=1 just test-one tests/context-comparison-local.test.ts`.
+They require `/usr/bin/bwrap` with unprivileged user, PID and network namespaces,
+unified `/usr/lib` (`/lib64` -> `/usr/lib`), and `/usr/bin` `sh`, `curl`, `just`,
+`git`, `tar`, `python3` and `grep`. Without the variable every case is skipped, so
+hosted CI skips them.
+
 The delegated development host rehearsal is
 `BAND_TEST_DELEGATION_HOST=1 BAND_TEST_AUTONOMY=<absolute autonomy executable> BAND_TEST_DELEGATION_ROOT=<private disk directory> just test-one tests/development-delegation-host.test.ts --bail=1`.
 It drives the real Band and Autonomy in transient `systemd --user` services under
