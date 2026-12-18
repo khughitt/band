@@ -21,6 +21,8 @@ describe("providerDefinitionProblems", () => {
 		braced.apiKey = "${HYPER_API_KEY}";
 		expect(problems(braced)).toEqual([]);
 		const nullableMap = valid();
+		nullableMap.name = "Hyper";
+		nullableMap.models[0].name = "Example Model";
 		nullableMap.models[0].thinkingLevelMap = { off: "off", low: null, high: "high" };
 		expect(problems(nullableMap)).toEqual([]);
 	});
@@ -266,6 +268,13 @@ describe("providerDefinitionProblems", () => {
 			"object thinkingLevelMap value",
 			(d) => {
 				d.models[0].thinkingLevelMap.high = {};
+			},
+			"models[0].thinkingLevelMap.high",
+		],
+		[
+			"array thinkingLevelMap value",
+			(d) => {
+				d.models[0].thinkingLevelMap.high = ["high"];
 			},
 			"models[0].thinkingLevelMap.high",
 		],
