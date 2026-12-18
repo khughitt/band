@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -191,6 +192,14 @@ describe("bandRun", () => {
 			model: "openrouter/fake-worker",
 			thinkingLevel: "medium",
 		});
+		expect(ev.find((e) => e.type === "review-started")).toMatchObject({
+			rubric: {
+				path: "rubrics/code-review.md",
+				sha256: createHash("sha256")
+					.update(readFileSync(join(deps.bandRoot, "rubrics/code-review.md")))
+					.digest("hex"),
+			},
+		});
 		expect(
 			(
 				ev.find((e) => e.type === "created") as unknown as {
@@ -201,6 +210,33 @@ describe("bandRun", () => {
 		expect(readFileSync(join(deps.attemptsRoot, r.attemptId as string, "review-reply.md"), "utf8")).toContain(
 			"```band-review",
 		);
+	});
+	it("records review-started.rubric sha256 for the exact rubric bytes supplied to the reviewer", async () => {
+		const p = await makeProject();
+		const id = await addTask(p, "Add hello.txt");
+		const promptRecord = join(tmpDir(), "review-prompt.txt");
+		const { deps, policyPath } = setup(p, hello, {
+			turns: [{ tokens: 5, cost: 0 }],
+			finalText: clean,
+			promptRecord,
+		});
+		const bandRoot = tmpDir();
+		mkdirSync(join(bandRoot, "kinds"));
+		mkdirSync(join(bandRoot, "rubrics"));
+		writeFileSync(join(bandRoot, "kinds/code-xs.toml"), readFileSync(join(deps.bandRoot, "kinds/code-xs.toml")));
+		const customRubric = Buffer.from("custom rubric — line 1\nline 2\n", "utf8");
+		writeFileSync(join(bandRoot, "rubrics/code-review.md"), customRubric);
+		deps.bandRoot = bandRoot;
+		const r = await run(id, policyPath, deps);
+		expect(r, r.detail).toMatchObject({ ended: "completed", exitCode: 0, verdict: { outcome: "passed" } });
+		expect(readFileSync(promptRecord, "utf8")).toContain(customRubric.toString("utf8"));
+		const ev = events(deps, r.attemptId);
+		expect(ev.find((e) => e.type === "review-started")).toMatchObject({
+			rubric: {
+				path: "rubrics/code-review.md",
+				sha256: createHash("sha256").update(customRubric).digest("hex"),
+			},
+		});
 	});
 	it("fails the verdict when the reviewer pi selects is not the granted one", async () => {
 		const p = await makeProject();

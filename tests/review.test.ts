@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -432,6 +433,18 @@ describe("runReview", () => {
 			usdEnforced: true,
 			thinkingLevel: "high",
 			sessionId: "fake-session",
+		});
+		expect(a.log.read().events.find((e) => e.type === "review-started")?.rubric).toBeUndefined();
+	});
+	it("records rubric path and sha256 on review-started when supplied", async () => {
+		const { a, spawner, input } = reviewCase({ turns: [{ tokens: 5, cost: 0.01 }], finalText: cleanReply });
+		const sha256 = createHash("sha256").update("rubric bytes\n").digest("hex");
+		const rubric = { path: "rubrics/code-review.md", sha256 };
+		const result = await runReview(a, spawner, { ...input, rubric });
+		expect(result.ok).toBe(true);
+		expect(a.log.read().events.find((e) => e.type === "review-started")).toMatchObject({
+			model: "p/reviewer",
+			rubric,
 		});
 	});
 	it("reviews a document packet with no tools, no effort draw and extra review-started fields", async () => {

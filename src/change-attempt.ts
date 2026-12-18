@@ -1,6 +1,7 @@
 /** A change attempt's own phases after its claim: the workspace, tree eligibility, setup and baseline, the worker brief
  * and its context, the worker, the checks, the review and the verdict (docs/attempts.md). The shared lifecycle, the
  * claim and terminal reporting stay in run.ts, which hands them in; this module never imports run.ts. */
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TaskText, goalAndAcceptance, workerBrief } from "./adapters/tasks/brief.ts";
@@ -388,18 +389,24 @@ export async function runChangeAttempt(a: Attempt, c: ChangeAttemptInput): Promi
 					signal: c.signal,
 				});
 			} else {
+				const rubricBytes = readFileSync(rubricPath);
+				const rubric = {
+					path: c.kind.review.rubric,
+					sha256: createHash("sha256").update(rubricBytes).digest("hex"),
+				};
 				review = await runReview(a, c.spawner, {
 					pi: c.pi,
 					piVersion: c.piVersion,
 					grant: c.grant,
 					wsPath: ws.path,
 					env: c.work,
+					rubric,
 					prompt: () => {
 						const agentsPath = join(ws.path, "AGENTS.md");
 						return reviewPrompt(
 							promptData(
 								existsSync(agentsPath) ? readFileSync(agentsPath, "utf8") : null,
-								readFileSync(rubricPath, "utf8"),
+								new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rubricBytes),
 							),
 						);
 					},

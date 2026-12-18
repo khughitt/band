@@ -249,6 +249,11 @@ export interface RevisionReviewOptions {
 	admitAndSpawn: (spawnScope: () => Running) => Running;
 }
 
+export interface ReviewRubric {
+	path: string;
+	sha256: string;
+}
+
 interface ReviewInput {
 	pi: string;
 	piVersion: string;
@@ -261,6 +266,8 @@ interface ReviewInput {
 	tools: readonly string[];
 	/** The reviewer-effort assignment; null when the trial does not cover this review (`not-applicable`, level high). */
 	lookupEffort: (() => ReturnType<typeof lookupReviewerEffort>) | null;
+	/** The review rubric's relative path and SHA-256 digest of its bytes, recorded on `review-started`. */
+	rubric?: ReviewRubric;
 	/** Fields merged into the `review-started` event, such as a document's subject and packet. */
 	startedFields?: Record<string, unknown>;
 	revision?: RevisionReviewOptions;
