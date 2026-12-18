@@ -1366,8 +1366,16 @@ export async function startFakeBackend(i: {
 				});
 			if (route === "POST /api/generate") return json(res, 200, { done: true, done_reason: "load" });
 			if (route !== "POST /v1/chat/completions") return json(res, 404, { error: `fixture route ${route}` });
-			let r: {
-				model?: string;
+			let value: unknown;
+			try {
+				value = JSON.parse(body);
+			} catch {
+				return json(res, 400, { error: "fixture: body is not JSON" });
+			}
+			if (typeof value !== "object" || value === null || Array.isArray(value))
+				return json(res, 400, { error: "fixture: body must be a JSON object" });
+			const r = value as {
+				model?: unknown;
 				messages?: Message[];
 				tools?: unknown;
 				max_tokens?: number;
@@ -1375,12 +1383,8 @@ export async function startFakeBackend(i: {
 				temperature?: number;
 				top_p?: number;
 			};
-			try {
-				r = JSON.parse(body);
-			} catch {
-				return json(res, 400, { error: "fixture: body is not JSON" });
-			}
-			const role = i.models[r.model ?? ""];
+			const model = typeof r.model === "string" ? r.model : "";
+			const role = Object.hasOwn(i.models, model) ? i.models[model] : undefined;
 			if (!role) return json(res, 404, { error: `fixture: model ${String(r.model)} not loaded` });
 			const t = task;
 			task += 1;

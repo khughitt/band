@@ -66,6 +66,122 @@ it("prose-first synthetic placement preserves identities and streaming", async (
 	}
 });
 
+describe("startFakeBackend malformed request handling", () => {
+	it.each([
+		["malformed JSON", "{"],
+		["null root", "null"],
+		["array root", "[]"],
+		["number root", "17"],
+		["boolean root", "true"],
+		["string root", '"text"'],
+	])(
+		"rejects %s with HTTP 400 and continues serving valid non-streaming and streaming requests",
+		async (_label, body) => {
+			const serverLog = join(tmpDir(), "server.log");
+			const ac = new AbortController();
+			const fixture = await startFakeBackend({
+				listen: "127.0.0.1:0",
+				models: { "qwen3:8b": "worker" },
+				contextLength: 32768,
+				serverLog,
+				parameters: "temperature 0",
+				signal: ac.signal,
+			});
+			try {
+				const logBefore = readFileSync(serverLog, "utf8");
+				const bad = await fetch(`${fixture.url}/chat/completions`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body,
+					signal: AbortSignal.timeout(1000),
+				});
+				expect(bad.status).toBe(400);
+				expect(await bad.json()).toMatchObject({ error: expect.any(String) });
+				expect(readFileSync(serverLog, "utf8")).toBe(logBefore);
+
+				const nonStream = await fetch(`${fixture.url}/chat/completions`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						model: "qwen3:8b",
+						messages: [{ role: "user", content: "hello" }],
+						max_tokens: 16,
+						stream: false,
+					}),
+					signal: AbortSignal.timeout(1000),
+				});
+				expect(nonStream.status).toBe(200);
+				expect(await nonStream.json()).toMatchObject({
+					id: "fixture-0",
+					object: "chat.completion",
+					model: "qwen3:8b",
+				});
+
+				const streamed = await fetch(`${fixture.url}/chat/completions`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({
+						model: "qwen3:8b",
+						messages: [{ role: "user", content: "hello" }],
+						max_tokens: 16,
+						stream: true,
+					}),
+					signal: AbortSignal.timeout(1000),
+				});
+				expect(streamed.status).toBe(200);
+				expect(streamed.headers.get("content-type")).toBe("text/event-stream");
+				const sse = await streamed.text();
+				expect(sse).toContain('"id":"fixture-1"');
+				expect(sse).toContain("data: [DONE]");
+				expect(readFileSync(serverLog, "utf8")).toContain("slot      release: id  0 | task 1");
+			} finally {
+				ac.abort();
+				await fixture.close();
+			}
+		},
+	);
+
+	it.each([
+		["prototype key model", { model: "toString" }],
+		["non-string model", { model: 42 }],
+	])("rejects %s cleanly with HTTP 404 without crashing", async (_label, payload) => {
+		const serverLog = join(tmpDir(), "server.log");
+		const ac = new AbortController();
+		const fixture = await startFakeBackend({
+			listen: "127.0.0.1:0",
+			models: { "qwen3:8b": "worker" },
+			contextLength: 32768,
+			serverLog,
+			parameters: "temperature 0",
+			signal: ac.signal,
+		});
+		try {
+			const bad = await fetch(`${fixture.url}/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(payload),
+				signal: AbortSignal.timeout(1000),
+			});
+			expect(bad.status).toBe(404);
+			expect(await bad.json()).toMatchObject({ error: expect.any(String) });
+			const ok = await fetch(`${fixture.url}/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					model: "qwen3:8b",
+					messages: [{ role: "user", content: "hello" }],
+					stream: false,
+				}),
+				signal: AbortSignal.timeout(1000),
+			});
+			expect(ok.status).toBe(200);
+		} finally {
+			ac.abort();
+			await fixture.close();
+		}
+	});
+});
+
 it.each(["abort", "exit"])(
 	"native no-text wait ends promptly on %s and reaps Pi",
 	{ timeout: 5000 },
