@@ -6,13 +6,12 @@ import { publishSourceDecision, readSourceDecisions } from "../../src/adapters/t
 import { initAdmission } from "../../src/admission/index.ts";
 import { openLocked } from "../../src/attempts.ts";
 import { loadKind, loadPolicy } from "../../src/config.ts";
-import type { Decision, RetryConstraints } from "../../src/decision.ts";
+import { type Decision, type RetryConstraints, activeDecisions } from "../../src/decision.ts";
 import { EventLog } from "../../src/events.ts";
 import type { FactEntry } from "../../src/facts.ts";
 import type { CodeSubject } from "../../src/frozen-subject.ts";
 import { type Overrides, kindDigest } from "../../src/grant.ts";
-import { recordRetryDecision, tryItemLock } from "../../src/resolution-store.ts";
-import { activeDecisions } from "../../src/resolution.ts";
+import { recordRetryDecision, tryItemLock } from "../../src/resolution/index.ts";
 import { type RunDeps, bandRun } from "../../src/run.ts";
 import { plainSpawner } from "../../src/scopes.ts";
 import { FAKE_PI } from "./fake-pi.ts";

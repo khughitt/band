@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { shQuote, which } from "../src/environment.ts";
 import { EventLog } from "../src/events.ts";
-import { readResolutions } from "../src/resolve.ts";
+import { readResolutions } from "../src/resolution/index.ts";
 import { SweepUsageError, runSweep } from "../src/sweep-run.ts";
 import { reviewCapacity } from "../src/sweep.ts";
 import { NoFetchUnsupported, runCommand } from "../src/tasks-cli.ts";

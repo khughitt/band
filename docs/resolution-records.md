@@ -91,7 +91,7 @@ An observation digest is `sha256` (lowercase hex) of the UTF-8 string that
 destination, landingCommits, before, after, evidence, creditedAttempt}`, taken from the
 current observation ([observations](#observations)), with `destination` reduced to
 `{repository, ref}` (its `commit` dropped) or null, and `issues` left out
-(`observationDigest`, `src/resolution.ts`).
+(`observationDigest`, `src/resolution/resolution.ts`).
 
 A correction keeps its family: judgments (`accept`, `request-changes`, `defer`,
 `acknowledge-no-artifact`), reconciliations (`not-integrated`, `map-integration`,

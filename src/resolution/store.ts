@@ -8,15 +8,15 @@ import {
 	publishSourceDecision,
 	readSourceDecisions,
 	validatePublication,
-} from "./adapters/tasks/resolution.ts";
-import { type Attempt, syncDirectoryEntries } from "./attempts.ts";
-import type { Decision, DecisionRef, SourceId } from "./decision.ts";
-import type { BandEvent } from "./events.ts";
-import type { Issue, Result } from "./frozen-subject.ts";
-import { type LockHandle, tryLock } from "./lock.ts";
-import { canonicalJson } from "./request.ts";
-import { type RetryState, decisionDigest, parseDecision, retryState } from "./resolution.ts";
-import type { TasksCli } from "./tasks-cli.ts";
+} from "../adapters/tasks/resolution.ts";
+import { type Attempt, syncDirectoryEntries } from "../attempts.ts";
+import { type Decision, type DecisionRef, type SourceId, decisionDigest, parseDecision } from "../decision.ts";
+import type { BandEvent } from "../events.ts";
+import type { Issue, Result } from "../frozen-subject.ts";
+import { type LockHandle, tryLock } from "../lock.ts";
+import { canonicalJson } from "../request.ts";
+import type { TasksCli } from "../tasks-cli.ts";
+import { type RetryState, retryState } from "./resolution.ts";
 
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const ref = (d: Decision): DecisionRef => ({ attempt: d.subject.attempt, id: d.id, digest: decisionDigest(d) });
@@ -267,7 +267,7 @@ export function consumeRetry(
 	predecessor: Attempt,
 	grant: DecisionRef,
 	replacement: Attempt,
-	reservation?: import("./admission/index.ts").ReservationRef,
+	reservation?: import("../admission/index.ts").ReservationRef,
 ): Result<DecisionRef> {
 	if (predecessor.id === replacement.id || grant.attempt !== predecessor.id)
 		return failure("retry predecessor/replacement identity mismatch", predecessor.id);

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { createAttempt } from "../src/attempts.ts";
 import { tryLock } from "../src/lock.ts";
-import { tryItemLock } from "../src/resolution-store.ts";
+import { tryItemLock } from "../src/resolution/index.ts";
 import { tmpDir } from "./helpers/tmp.ts";
 
 describe("tryLock", () => {

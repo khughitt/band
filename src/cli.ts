@@ -16,7 +16,7 @@ import type { Overrides } from "./grant.ts";
 import { loreLauncher } from "./lore.ts";
 import { launchEnv, relayLauncher } from "./quiet-host.ts";
 import { type RecoveryDeps, recoverAll } from "./recovery.ts";
-import { publicationCapability } from "./resolve.ts";
+import { publicationCapability } from "./resolution/index.ts";
 import { type RunDeps, bandRun } from "./run.ts";
 import { scopeSpawner, stopAttemptUnits } from "./scopes.ts";
 import { runSweep } from "./sweep-run.ts";

@@ -259,9 +259,35 @@ describe("readAttemptSummaries", () => {
 
 		const admissionIndex = readFileSync(join(root, "admission", "index.ts"), "utf8");
 		expect(admissionIndex.trimStart()).toMatch(/^(\/\/|\/\*)/);
+		const resolutionIndex = readFileSync(join(root, "resolution", "index.ts"), "utf8");
+		expect(resolutionIndex.trimStart()).toMatch(/^(\/\/|\/\*)/);
+		expect(resolutionIndex).not.toMatch(/\b(parseDecision|parseObservationIntent|decisionDigest|activeDecisions)\b/);
+
+		const collectTs = (dir: string, base = ""): string[] => {
+			const out: string[] = [];
+			for (const entry of readdirSync(dir, { withFileTypes: true })) {
+				const rel = base ? `${base}/${entry.name}` : entry.name;
+				if (entry.isDirectory()) out.push(...collectTs(join(dir, entry.name), rel));
+				else if (/\.(?:c|m)?ts$/.test(entry.name)) out.push(rel);
+			}
+			return out;
+		};
+		for (const rel of collectTs(root)) {
+			if (rel.startsWith("resolution/")) continue;
+			const text = readFileSync(join(root, rel), "utf8");
+			expect(text, rel).not.toMatch(/(?:from\s+|import\s*\(\s*)["'](?:\.\.?\/)+resolution\/(?!index\.ts["'])/);
+		}
+		const scriptsRoot = join(import.meta.dirname, "..", "scripts");
+		for (const rel of collectTs(scriptsRoot)) {
+			const text = readFileSync(join(scriptsRoot, rel), "utf8");
+			expect(text, `scripts/${rel}`).not.toMatch(
+				/(?:from\s+|import\s*\(\s*)["'](?:\.\.?\/)+src\/resolution\/(?!index\.ts["'])/,
+			);
+		}
 
 		const touchedCallers = [
 			"revision/consultation.ts",
+			"commands/resolve.ts",
 			"commands/revision.ts",
 			"revision-lifecycle.ts",
 			"recovery.ts",
@@ -292,7 +318,7 @@ describe("readAttemptSummaries", () => {
 			expect(text, rel).not.toMatch(/["'][./]*\/(review|verdict|sweep)\.ts["']/);
 			if (rel.startsWith("revision")) {
 				expect(text, rel).not.toMatch(/adapters\/tasks\//);
-				expect(text, rel).not.toMatch(/^\s*import\s+(?!type\b)[^;]*\bfrom\s+["']\.\.\/\.\.\/resolution\.ts["']/m);
+				expect(text, rel).not.toMatch(/from\s+["']\.\.\/\.\.\/resolution\//);
 			}
 		}
 	});

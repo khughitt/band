@@ -1,11 +1,9 @@
-import { isDocumentAttempt } from "./attempts.ts";
-import type { Decision } from "./decision.ts";
-import type { Result, Subject } from "./frozen-subject.ts";
-import { canonicalJson } from "./request.ts";
+import { isDocumentAttempt } from "../attempts.ts";
+import { type Decision, activeDecisions, parseDecision } from "../decision.ts";
+import type { Result, Subject } from "../frozen-subject.ts";
+import { canonicalJson } from "../request.ts";
 import {
 	type ResolutionInput,
-	activeDecisions,
-	parseDecision,
 	projectResolution,
 	retryReviewIssue,
 	validateContinuation,

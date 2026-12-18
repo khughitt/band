@@ -51,17 +51,21 @@ import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges
 import { renderReport } from "./report.ts";
 import { messageOf, reportTerminalAttempt } from "./reporting.ts";
 import { canonicalJson } from "./request.ts";
-import { consumeRetry, tryItemLock } from "./resolution-store.ts";
 import {
 	type Resolution,
 	type ResolutionInput,
+	type ResolveDeps,
 	checkClaimedAdmission,
 	checkRetry,
 	classifyRetryReasons,
+	consumeRetry,
 	projectResolution,
+	publicationCapability,
+	readResolution,
+	readResolutions,
 	terminalSubject,
-} from "./resolution.ts";
-import { type ResolveDeps, publicationCapability, readResolution, readResolutions } from "./resolve.ts";
+	tryItemLock,
+} from "./resolution/index.ts";
 import { lookupReviewerEffort } from "./reviewer-effort/index.ts";
 import { publishRevisionQuestion } from "./revision/index.ts";
 import { projectRounds } from "./revision/projection/index.ts";

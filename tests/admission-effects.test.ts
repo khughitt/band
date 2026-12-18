@@ -11,7 +11,7 @@ import { createAttempt } from "../src/attempts.ts";
 import { loadPolicy } from "../src/config.ts";
 import { tryLock } from "../src/lock.ts";
 import { recoverAll } from "../src/recovery.ts";
-import { itemLockPath, tryItemLock } from "../src/resolution-store.ts";
+import { itemLockPath, tryItemLock } from "../src/resolution/index.ts";
 import { TasksCli } from "../src/tasks-cli.ts";
 import { setup, whenExists } from "./helpers/run.ts";
 import { TASKS_BIN, addTask, makeProject } from "./helpers/tasks-project.ts";
@@ -148,7 +148,7 @@ exit 99
 			}
 		};
 		const driver = [
-			`import { tryItemLock } from ${module("resolution-store")}`,
+			`import { tryItemLock } from ${module("resolution/index")}`,
 			`import { TasksCli } from ${module("tasks-cli")}`,
 			`const lock=tryItemLock(${JSON.stringify(attempts)},${JSON.stringify(source)})`,
 			`const cli=new TasksCli({bin:${JSON.stringify(TASKS_BIN)},cwd:process.cwd(),env:{...${JSON.stringify(p.env)},TASKS_SESSION:"band:fence",TASKS_OWNER:"band",TASKS_SESSION_PID:String(process.pid)}})`,

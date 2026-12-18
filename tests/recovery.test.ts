@@ -9,6 +9,7 @@ import { recoverTask } from "../src/adapters/tasks/recover.ts";
 import { publishSourceDecision } from "../src/adapters/tasks/resolution.ts";
 import { classifySourceNotes, readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
 import { createAttempt, openLocked, setState, unfinishedIds } from "../src/attempts.ts";
+import { decisionDigest } from "../src/decision.ts";
 import { bandEnv } from "../src/environment.ts";
 import type { BandEvent } from "../src/events.ts";
 import * as locks from "../src/lock.ts";
@@ -16,8 +17,7 @@ import { recoverAll, recoverItem, recoverOne, userFileChanges } from "../src/rec
 import { renderReport } from "../src/report.ts";
 import * as reports from "../src/report.ts";
 import { canonicalJson } from "../src/request.ts";
-import { tryItemLock } from "../src/resolution-store.ts";
-import { decisionDigest } from "../src/resolution.ts";
+import { tryItemLock } from "../src/resolution/index.ts";
 import type { TaskShow, TasksCli } from "../src/tasks-cli.ts";
 import { ATTEMPT, NEXT_ATTEMPT, decisionFixture } from "./helpers/resolution.ts";
 import {

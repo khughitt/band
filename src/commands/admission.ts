@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { admissionValue, evidenceDigest, initAdmission } from "../admission/index.ts";
 import { readAttemptSummaries } from "../attempts.ts";
 import { loadPolicy } from "../config.ts";
-import { type ResolveDeps, readResolutions } from "../resolve.ts";
+import { type ResolveDeps, readResolutions } from "../resolution/index.ts";
 import { reviewCapacity } from "../sweep.ts";
 
 /** Bootstrap only on an explicitly quiesced, verified local history. Never reconstruct a pinned namespace. */

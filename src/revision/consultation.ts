@@ -32,7 +32,7 @@ import type { BandEvent } from "../events.ts";
 import type { DocumentSubject } from "../frozen-subject.ts";
 import type { LockHandle } from "../lock.ts";
 import { canonicalJson } from "../request.ts";
-import { itemLockPath } from "../resolution-store.ts";
+import { itemLockPath } from "../resolution/index.ts";
 import type { TaskDetail, TasksCli } from "../tasks-cli.ts";
 import {
 	SESSION_ID,

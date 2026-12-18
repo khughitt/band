@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BandEvent } from "../src/events.ts";
 import { supervisedLimits } from "../src/limits.ts";
 import { renderReport } from "../src/report.ts";
-import { projectResolution } from "../src/resolution.ts";
+import { projectResolution } from "../src/resolution/index.ts";
 import type { AssistantUpdatePhase } from "../src/runtime/index.ts";
 import { ATTEMPT, decisionFixture, inputFixture, observationFixture, subjectFixture } from "./helpers/resolution.ts";
 

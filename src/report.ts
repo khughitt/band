@@ -5,7 +5,7 @@ import type { BandEvent } from "./events.ts";
 import type { DocumentSubject } from "./frozen-subject.ts";
 import type { LimitMark } from "./limits.ts";
 import type { LocalCheck, LocalEvidence } from "./local.ts";
-import type { Resolution } from "./resolution.ts";
+import type { Resolution } from "./resolution/index.ts";
 import {
 	detectDocumentProcedure,
 	projectRounds,

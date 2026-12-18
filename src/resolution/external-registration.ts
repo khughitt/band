@@ -1,24 +1,30 @@
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
-import { captureArtifact } from "./adapters/tasks/change.ts";
+import { captureArtifact } from "../adapters/tasks/change.ts";
 import {
 	actorDisplay,
 	noteCursor,
 	readRegistrationProof,
 	readSourceDecisions,
 	registrationName,
-} from "./adapters/tasks/resolution.ts";
-import { type Attempt, createAttempt, isDocumentAttempt } from "./attempts.ts";
-import type { ArtifactManifest, ObservationInput, RegistrationProof } from "./decision.ts";
-import { EventLog } from "./events.ts";
-import type { CodeSubject, Result } from "./frozen-subject.ts";
-import { ulid } from "./ids.ts";
-import { type LockHandle, tryLock } from "./lock.ts";
-import { canonicalJson } from "./request.ts";
-import { tryItemLock } from "./resolution-store.ts";
-import { type ResolutionInput, activeDecisions, parseObservationIntent, projectResolution } from "./resolution.ts";
-import { type Run, TasksCli } from "./tasks-cli.ts";
+} from "../adapters/tasks/resolution.ts";
+import { type Attempt, createAttempt, isDocumentAttempt } from "../attempts.ts";
+import {
+	type ArtifactManifest,
+	type ObservationInput,
+	type RegistrationProof,
+	activeDecisions,
+	parseObservationIntent,
+} from "../decision.ts";
+import { EventLog } from "../events.ts";
+import type { CodeSubject, Result } from "../frozen-subject.ts";
+import { ulid } from "../ids.ts";
+import { type LockHandle, tryLock } from "../lock.ts";
+import { canonicalJson } from "../request.ts";
+import { type Run, TasksCli } from "../tasks-cli.ts";
+import { type ResolutionInput, projectResolution } from "./resolution.ts";
+import { tryItemLock } from "./store.ts";
 
 export type ObservationDeps = {
 	attemptsRoot: string;

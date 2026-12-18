@@ -2,7 +2,7 @@ import type { OptedIn, ProjectSnapshot, TaskFacts } from "./adapters/tasks/snaps
 import type { AdmissionView } from "./admission/index.ts";
 import type { AttemptStore } from "./attempts.ts";
 import { type Issue, portable } from "./frozen-subject.ts";
-import { type Resolution, type RetryAssessment, type ReviewFact, classifyRetryReasons } from "./resolution.ts";
+import { type Resolution, type RetryAssessment, type ReviewFact, classifyRetryReasons } from "./resolution/index.ts";
 
 export type ReasonClass = "filter" | "refusal" | "unknown" | "info";
 export interface Reason {

@@ -16,7 +16,7 @@ import { type ModelPolicy, loadPolicy } from "../src/config.ts";
 import type { RevisionGrant } from "../src/grant.ts";
 import { recoverAll } from "../src/recovery.ts";
 import { settleUnderItem } from "../src/reservation-recovery.ts";
-import { tryItemLock } from "../src/resolution-store.ts";
+import { tryItemLock } from "../src/resolution/index.ts";
 import { hello, run, setup } from "./helpers/run.ts";
 import { TASKS_BIN, addTask, makeProject } from "./helpers/tasks-project.ts";
 

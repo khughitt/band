@@ -4,7 +4,7 @@ import { type Attempt, createAttempt, openLocked } from "../../src/attempts.ts";
 import { bandEnv } from "../../src/environment.ts";
 import type { LockHandle } from "../../src/lock.ts";
 import { preflight } from "../../src/preflight.ts";
-import { consumeRetry, tryItemLock } from "../../src/resolution-store.ts";
+import { consumeRetry, tryItemLock } from "../../src/resolution/index.ts";
 import { plainSpawner } from "../../src/scopes.ts";
 import { TasksCli } from "../../src/tasks-cli.ts";
 

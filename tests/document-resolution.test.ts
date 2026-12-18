@@ -10,13 +10,12 @@ import { createAttempt, isDocumentAttempt } from "../src/attempts.ts";
 import { type ResolveMainDeps, resolveMain } from "../src/commands/resolve.ts";
 import { type Kind, loadKind } from "../src/config.ts";
 import { type Proposal, type SealedInput, freezeInput, proposalDocument } from "../src/curation/index.ts";
-import type { Decision } from "../src/decision.ts";
+import { type Decision, activeDecisions } from "../src/decision.ts";
 import { readDocument, sealFile } from "../src/document.ts";
 import type { Finding } from "../src/findings.ts";
 import type { DocumentSubject, Subject } from "../src/frozen-subject.ts";
 import { canonicalJson } from "../src/request.ts";
-import { activeDecisions, terminalSubject } from "../src/resolution.ts";
-import { type ResolutionReport, readResolution } from "../src/resolve.ts";
+import { type ResolutionReport, readResolution, terminalSubject } from "../src/resolution/index.ts";
 import {
 	projectRounds,
 	reviewEventDigest,

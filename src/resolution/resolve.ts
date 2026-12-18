@@ -1,42 +1,41 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { checkNoIntegration, observeIntegration } from "./adapters/tasks/integration.ts";
-import { readRequest } from "./adapters/tasks/request.ts";
+import { checkNoIntegration, observeIntegration } from "../adapters/tasks/integration.ts";
+import { readRequest } from "../adapters/tasks/request.ts";
 import {
 	actorDisplay,
 	parseResolutionNote,
 	publishSourceDecision,
 	readSourceDecisions,
 	validatePublication,
-} from "./adapters/tasks/resolution.ts";
-import { defaultBranch, resolveAttemptBases } from "./adapters/tasks/workspace.ts";
-import type { admissionView } from "./admission/index.ts";
-import { type AttemptStore, isDocumentAttempt, readAttemptSummaries } from "./attempts.ts";
-import type { Attempt } from "./attempts.ts";
-import { loadKind, loadPolicy } from "./config.ts";
-import type { Decision, DecisionRef, SourceId } from "./decision.ts";
-import { ownedBytes } from "./document.ts";
-import { EventLog } from "./events.ts";
-import { parseObservationInput } from "./external-registration.ts";
-import { flags, frozenEvidence } from "./frozen-evidence.ts";
-import { type Issue, type Result, type Subject, parseSubject } from "./frozen-subject.ts";
-import { computeRetryGrant } from "./grant.ts";
-import { type LockHandle, tryLock } from "./lock.ts";
-import { canonicalJson } from "./request.ts";
-import { readRetryRecords, recordRetryDecision, repairPublication, tryItemLock } from "./resolution-store.ts";
-import { validateDecision } from "./resolution-validation.ts";
+} from "../adapters/tasks/resolution.ts";
+import { defaultBranch, resolveAttemptBases } from "../adapters/tasks/workspace.ts";
+import type { admissionView } from "../admission/index.ts";
+import { type AttemptStore, isDocumentAttempt, readAttemptSummaries } from "../attempts.ts";
+import type { Attempt } from "../attempts.ts";
+import { loadKind, loadPolicy } from "../config.ts";
 import {
-	type Resolution,
-	type ResolutionInput,
-	type ReviewFact,
+	type Decision,
+	type DecisionRef,
+	type SourceId,
 	activeDecisions,
 	decisionDigest,
 	parseDecision,
-	projectResolution,
-} from "./resolution.ts";
-import { detectDocumentProcedure, projectRounds, readRevisionQuestion } from "./revision/projection/index.ts";
-import { NoFetchUnsupported, type Run, type TaskDetail, TasksCli, prefixOf } from "./tasks-cli.ts";
+} from "../decision.ts";
+import { ownedBytes } from "../document.ts";
+import { EventLog } from "../events.ts";
+import { type Issue, type Result, type Subject, parseSubject } from "../frozen-subject.ts";
+import { computeRetryGrant } from "../grant.ts";
+import { type LockHandle, tryLock } from "../lock.ts";
+import { canonicalJson } from "../request.ts";
+import { detectDocumentProcedure, projectRounds, readRevisionQuestion } from "../revision/projection/index.ts";
+import { NoFetchUnsupported, type Run, type TaskDetail, TasksCli, prefixOf } from "../tasks-cli.ts";
+import { parseObservationInput } from "./external-registration.ts";
+import { flags, frozenEvidence } from "./frozen-evidence.ts";
+import { type Resolution, type ResolutionInput, type ReviewFact, projectResolution } from "./resolution.ts";
+import { readRetryRecords, recordRetryDecision, repairPublication, tryItemLock } from "./store.ts";
+import { validateDecision } from "./validation.ts";
 
 export type ResolveDeps = {
 	attemptsRoot: string;

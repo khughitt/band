@@ -17,12 +17,12 @@ import { type RevisionDocumentKind, isRevisionKind, loadKind, loadPolicy } from 
 import type { InboxEntry, RevisionInbox } from "../src/conversation/inbox.ts";
 import type { relayQuestion } from "../src/conversation/question.ts";
 import { prepareDocument, revisionDocumentAttempt } from "../src/curation/attempt.ts";
+import { activeDecisions } from "../src/decision.ts";
 import { bandEnv } from "../src/environment.ts";
 import { parseReview } from "../src/findings.ts";
 import { computeGrant, kindDigest } from "../src/grant.ts";
 import { ulid } from "../src/ids.ts";
-import { activeDecisions } from "../src/resolution.ts";
-import type { ResolutionReport } from "../src/resolve.ts";
+import type { ResolutionReport } from "../src/resolution/index.ts";
 import { projectRounds } from "../src/revision/projection/index.ts";
 import { plainSpawner } from "../src/scopes.ts";
 import { type CurationAttempt, curationAttempt, keepAll, reply } from "./helpers/curation.ts";

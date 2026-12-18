@@ -1,5 +1,5 @@
 // What the pilot does next (records crew/docs/specs/2026-10-15-cheap-model-pilot-design.md: spending, comparable attempts, running the round): pure, so every rule is tested without crew or a provider.
-import { touched } from "../../src/resolution.ts";
+import { touched } from "../../src/resolution/index.ts";
 import { admitAttempt, admitTask, workerCeiling } from "./admission.ts";
 import { sameInstructions } from "./audit.ts";
 import { type Manifest, type Model, type PilotTask, RESERVES, SELECTED, WORKERS, order } from "./manifest.ts";

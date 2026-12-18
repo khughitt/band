@@ -15,21 +15,14 @@ import {
 import { projectSnapshot } from "../src/adapters/tasks/snapshot.ts";
 import { createAttempt } from "../src/attempts.ts";
 import { type ResolveMainDeps, resolveMain } from "../src/commands/resolve.ts";
-import type { Decision, RegistrationProof } from "../src/decision.ts";
+import { type Decision, type RegistrationProof, activeDecisions, decisionDigest } from "../src/decision.ts";
 import { EventLog } from "../src/events.ts";
 import type { Subject } from "../src/frozen-subject.ts";
 import { kindDigest } from "../src/grant.ts";
 import { tryLock } from "../src/lock.ts";
 import { recoverOne } from "../src/recovery.ts";
 import { canonicalJson } from "../src/request.ts";
-import {
-	activeDecisions,
-	classifyRetryReasons,
-	decisionDigest,
-	observationDigest,
-	projectResolution,
-} from "../src/resolution.ts";
-import { readResolution } from "../src/resolve.ts";
+import { classifyRetryReasons, observationDigest, projectResolution, readResolution } from "../src/resolution/index.ts";
 import { decideTask, reviewCapacity } from "../src/sweep.ts";
 import { TasksCli, runCommand } from "../src/tasks-cli.ts";
 import {

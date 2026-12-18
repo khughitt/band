@@ -11,7 +11,7 @@ fs.fsyncSync = (fd: number) => {
 	sync(fd);
 };
 syncBuiltinESMExports();
-const { tryItemLock } = await import("../../src/resolution-store.ts");
+const { tryItemLock } = await import("../../src/resolution/index.ts");
 const lock = tryItemLock(root, JSON.parse(encodedSource));
 try {
 	process.stdout.write(`${JSON.stringify({ locked: lock !== null })}\n`);

@@ -4,7 +4,7 @@ import type { Attempt } from "./attempts.ts";
 import { setState } from "./attempts.ts";
 import { userFileChanges } from "./recovery.ts";
 import { renderReport } from "./report.ts";
-import type { Resolution } from "./resolution.ts";
+import type { Resolution } from "./resolution/index.ts";
 
 /** A failure's message, with every cause of an AggregateError. */
 export const messageOf = (error: unknown): string =>

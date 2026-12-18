@@ -4,7 +4,7 @@ import { admissionView, beginAdmissionScan } from "./admission/index.ts";
 import { readAttemptSummaries } from "./attempts.ts";
 import { loadPolicy, loadTaskKinds } from "./config.ts";
 import { bandEnv } from "./environment.ts";
-import { readResolutions } from "./resolve.ts";
+import { readResolutions } from "./resolution/index.ts";
 import { type SweepReport, buildReport, exitStatus, reviewCapacity } from "./sweep.ts";
 import { TasksCli, runCommand } from "./tasks-cli.ts";
 

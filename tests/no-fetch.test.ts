@@ -7,7 +7,7 @@ import { writeToTask } from "../src/adapters/tasks/notes.ts";
 import { recoverTask } from "../src/adapters/tasks/recover.ts";
 import { createAttempt } from "../src/attempts.ts";
 import { bandEnv } from "../src/environment.ts";
-import { readResolution } from "../src/resolve.ts";
+import { readResolution } from "../src/resolution/index.ts";
 import { NoFetchUnsupported, TasksCli, TasksError, runCommand } from "../src/tasks-cli.ts";
 import { TASKS_BIN, addTask, makeProject } from "./helpers/tasks-project.ts";
 

@@ -27,7 +27,7 @@ import { controlsSettled } from "./capture.ts";
 import { loadPolicy } from "./config.ts";
 import { type RevisionInbox, relayInbox } from "./conversation/index.ts";
 import { type FrozenInput, recheckInput } from "./curation/index.ts";
-import type { Decision, SourceId } from "./decision.ts";
+import { type Decision, type SourceId, decisionDigest, parseDecision } from "./decision.ts";
 import { ownedBytes } from "./document.ts";
 import { bandEnv, insideScope, which } from "./environment.ts";
 import { type BandEvent, EventLog } from "./events.ts";
@@ -36,8 +36,7 @@ import { type LockHandle, tryLock } from "./lock.ts";
 import { renderReport } from "./report.ts";
 import { canonicalJson } from "./request.ts";
 import { settleUnderItem } from "./reservation-recovery.ts";
-import { itemLockPath, readRetryRecords, repairPublication, tryItemLock } from "./resolution-store.ts";
-import { decisionDigest, parseDecision, terminalSubject } from "./resolution.ts";
+import { itemLockPath, readRetryRecords, repairPublication, terminalSubject, tryItemLock } from "./resolution/index.ts";
 import { closePendingQuestionState } from "./revision/index.ts";
 import {
 	detectDocumentProcedure,

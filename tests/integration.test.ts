@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import { checkFreshness, checkNoIntegration, observeIntegration } from "../src/adapters/tasks/integration.ts";
 import type { Decision } from "../src/decision.ts";
 import type { Subject } from "../src/frozen-subject.ts";
-import { observationDigest, validateContinuation } from "../src/resolution.ts";
-import { projectResolution } from "../src/resolution.ts";
+import { observationDigest, projectResolution, validateContinuation } from "../src/resolution/index.ts";
 import { ATTEMPT, NEXT_ATTEMPT, decisionFixture, inputFixture, integrationFixture } from "./helpers/resolution.ts";
 
 type Fixture = Awaited<ReturnType<typeof integrationFixture>>;

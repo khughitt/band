@@ -1,7 +1,6 @@
 import type { Kind, SourcePolicy } from "../../config.ts";
 import { type RequestRead, canonicalJson } from "../../request.ts";
-import { type Resolution, projectResolution } from "../../resolution.ts";
-import { readResolution } from "../../resolve.ts";
+import { type Resolution, projectResolution, readResolution } from "../../resolution/index.ts";
 import {
 	NoFetchUnsupported,
 	type Run,

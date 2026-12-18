@@ -132,6 +132,21 @@ describe("src/ import graph acyclicity", () => {
 
 	it("has zero import cycles across src/, type-only imports included", () => {
 		const { allAdj } = readImportGraphs();
+		for (const module of [
+			"decision.ts",
+			"resolution/index.ts",
+			"resolution/resolution.ts",
+			"resolution/store.ts",
+			"resolution/validation.ts",
+			"resolution/resolve.ts",
+			"resolution/frozen-evidence.ts",
+			"resolution/external-registration.ts",
+		]) {
+			expect(allAdj.has(module), module).toBe(true);
+		}
+		expect(allAdj.get("decision.ts")?.filter((dep) => dep.startsWith("resolution/"))).toEqual([]);
+		expect(allAdj.get("adapters/tasks/resolution.ts")?.filter((dep) => dep.startsWith("resolution/"))).toEqual([]);
+		expect(allAdj.get("adapters/tasks/integration.ts")?.filter((dep) => dep.startsWith("resolution/"))).toEqual([]);
 		expect(stronglyConnectedComponents(allAdj)).toEqual([]);
 	});
 

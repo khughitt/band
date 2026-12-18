@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EventLog } from "../src/events.ts";
 import { tryLock } from "../src/lock.ts";
 import { recoverAll } from "../src/recovery.ts";
-import * as resolver from "../src/resolve.ts";
+import * as resolver from "../src/resolution/index.ts";
 import { plainSpawner } from "../src/scopes.ts";
 import { TasksCli } from "../src/tasks-cli.ts";
 import { traceWithNativeWriter } from "./helpers/resolution-run.ts";

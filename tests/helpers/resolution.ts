@@ -1,6 +1,6 @@
 import type { Decision, IntegrationObservation } from "../../src/decision.ts";
 import type { Subject } from "../../src/frozen-subject.ts";
-import type { ResolutionInput } from "../../src/resolution.ts";
+import type { ResolutionInput } from "../../src/resolution/index.ts";
 
 export const ATTEMPT = "01K0000000000000000000000A";
 export const NEXT_ATTEMPT = "01K0000000000000000000000B";

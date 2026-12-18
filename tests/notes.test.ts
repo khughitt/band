@@ -21,7 +21,7 @@ import { bandEnv } from "../src/environment.ts";
 import type { BandEvent } from "../src/events.ts";
 import type { DocumentSubject } from "../src/frozen-subject.ts";
 import { tryLock } from "../src/lock.ts";
-import { tryItemLock } from "../src/resolution-store.ts";
+import { tryItemLock } from "../src/resolution/index.ts";
 import type { TaskShow, TasksCli } from "../src/tasks-cli.ts";
 import { attemptProcess } from "./helpers/attempt-process.ts";
 import { addTask, makeProject } from "./helpers/tasks-project.ts";

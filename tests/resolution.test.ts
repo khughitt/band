@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { AttemptSummary } from "../src/attempts.ts";
-import type { Decision, IntegrationObservation } from "../src/decision.ts";
+import { type Decision, type IntegrationObservation, decisionDigest, parseDecision } from "../src/decision.ts";
 import type { Subject } from "../src/frozen-subject.ts";
 import { kindDigest } from "../src/grant.ts";
 import { canonicalJson } from "../src/request.ts";
-import { validateDecision } from "../src/resolution-validation.ts";
-import * as resolution from "../src/resolution.ts";
-import { decisionDigest, parseDecision, projectResolution, touched } from "../src/resolution.ts";
+import { projectResolution, touched, validateDecision } from "../src/resolution/index.ts";
+import * as resolution from "../src/resolution/index.ts";
 import {
 	ATTEMPT,
 	COMMIT,

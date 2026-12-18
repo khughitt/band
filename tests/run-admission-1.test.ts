@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createAttempt } from "../src/attempts.ts";
-import { tryItemLock } from "../src/resolution-store.ts";
+import { tryItemLock } from "../src/resolution/index.ts";
 import { bandRun } from "../src/run.ts";
 import { productionReviewVerification } from "../src/runtime/index.ts";
 import { plainSpawner } from "../src/scopes.ts";

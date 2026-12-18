@@ -9,8 +9,8 @@ import {
 	publishSourceDecision,
 	readSourceDecisions,
 } from "../src/adapters/tasks/resolution.ts";
-import type { Decision, NoteClassification, NoteCursor } from "../src/decision.ts";
-import { decisionDigest, projectResolution } from "../src/resolution.ts";
+import { type Decision, type NoteClassification, type NoteCursor, decisionDigest } from "../src/decision.ts";
+import { projectResolution } from "../src/resolution/index.ts";
 import type { TaskDetail, TaskNote, TasksCli } from "../src/tasks-cli.ts";
 import { ATTEMPT, decisionFixture, inputFixture } from "./helpers/resolution.ts";
 import { addTask, externalPlan, makeProject, resetProvider } from "./helpers/tasks-project.ts";
