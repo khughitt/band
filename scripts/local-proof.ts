@@ -1263,7 +1263,13 @@ const textOf = (m: Message | undefined) =>
 	typeof m?.content === "string"
 		? m.content
 		: Array.isArray(m?.content)
-			? (m.content as { text?: unknown }[]).map((c) => (typeof c.text === "string" ? c.text : "")).join("")
+			? m.content
+					.map((c) =>
+						c !== null && typeof c === "object" && typeof (c as { text?: unknown }).text === "string"
+							? (c as { text: string }).text
+							: "",
+					)
+					.join("")
 			: "";
 
 /** The fixture's script: a reply for each known prompt, chosen by the conversation so far. */
@@ -1366,34 +1372,57 @@ export async function startFakeBackend(i: {
 				});
 			if (route === "POST /api/generate") return json(res, 200, { done: true, done_reason: "load" });
 			if (route !== "POST /v1/chat/completions") return json(res, 404, { error: `fixture route ${route}` });
+			const isObject = (v: unknown): v is Record<string, unknown> =>
+				typeof v === "object" && v !== null && !Array.isArray(v);
 			let value: unknown;
 			try {
 				value = JSON.parse(body);
 			} catch {
 				return json(res, 400, { error: "fixture: body is not JSON" });
 			}
-			if (typeof value !== "object" || value === null || Array.isArray(value))
-				return json(res, 400, { error: "fixture: body must be a JSON object" });
+			if (!isObject(value)) return json(res, 400, { error: "fixture: body must be a JSON object" });
 			const r = value as {
 				model?: unknown;
-				messages?: Message[];
+				messages?: unknown;
 				tools?: unknown;
-				max_tokens?: number;
-				stream?: boolean;
-				temperature?: number;
-				top_p?: number;
+				max_tokens?: unknown;
+				stream?: unknown;
+				temperature?: unknown;
+				top_p?: unknown;
 			};
-			const model = typeof r.model === "string" ? r.model : "";
-			const role = Object.hasOwn(i.models, model) ? i.models[model] : undefined;
-			if (!role) return json(res, 404, { error: `fixture: model ${String(r.model)} not loaded` });
+			const role = typeof r.model === "string" && Object.hasOwn(i.models, r.model) ? i.models[r.model] : undefined;
+			if (!role) {
+				const label =
+					r.model === undefined ? "undefined" : typeof r.model === "string" ? r.model : JSON.stringify(r.model);
+				return json(res, 404, { error: `fixture: model ${label} not loaded` });
+			}
+			const model = r.model as string;
+			if (
+				r.messages !== undefined &&
+				(!Array.isArray(r.messages) ||
+					!r.messages.every((m) => isObject(m) && (!Array.isArray(m.content) || m.content.every(isObject))))
+			)
+				return json(res, 400, { error: "fixture: messages must be an array of message objects" });
+			if (r.temperature !== undefined && (typeof r.temperature !== "number" || !Number.isFinite(r.temperature)))
+				return json(res, 400, { error: "fixture: temperature must be a finite number" });
+			if (r.top_p !== undefined && (typeof r.top_p !== "number" || !Number.isFinite(r.top_p)))
+				return json(res, 400, { error: "fixture: top_p must be a finite number" });
+			if (
+				r.max_tokens !== undefined &&
+				(typeof r.max_tokens !== "number" || !Number.isSafeInteger(r.max_tokens) || r.max_tokens < 1)
+			)
+				return json(res, 400, { error: "fixture: max_tokens must be a positive integer" });
+			if (r.stream !== undefined && typeof r.stream !== "boolean")
+				return json(res, 400, { error: "fixture: stream must be a boolean" });
+			const messages = (r.messages as Message[] | undefined) ?? [];
 			const t = task;
 			task += 1;
 			const prompt = Math.max(
 				1,
 				Math.ceil(Buffer.byteLength(JSON.stringify({ messages: r.messages, tools: r.tools })) / 4),
 			);
-			const temperature = r.temperature ?? i.samplingDefaults?.temperature ?? 1;
-			const topP = r.top_p ?? i.samplingDefaults?.topP ?? 1;
+			const temperature = (r.temperature as number | undefined) ?? i.samplingDefaults?.temperature ?? 1;
+			const topP = (r.top_p as number | undefined) ?? i.samplingDefaults?.topP ?? 1;
 			log(`\ttop_k = 20, top_p = ${topP.toFixed(3)}, min_p = 0.000, temp = ${temperature.toFixed(3)}`);
 			log(`slot launch_slot_: id  0 | task ${t} | processing task, is_child = 0`);
 			log(
@@ -1413,8 +1442,8 @@ export async function startFakeBackend(i: {
 				log(`slot      release: id  0 | task ${t} | stop processing: n_tokens = ${prompt + generated}, truncated = 0`);
 				log(`[GIN] fixture | ${status} | 1ms |       127.0.0.1 | POST     "/v1/chat/completions"`);
 			};
-			const cap = r.max_tokens ?? 1024;
-			const reply = (i.reply ?? fixtureReply)(r.messages ?? [], role);
+			const cap = (r.max_tokens as number | undefined) ?? 1024;
+			const reply = (i.reply ?? fixtureReply)(messages, role);
 			if (!r.stream) {
 				// The pilot and the output-limit case: a length stop at the requested cap.
 				const n = Math.min(cap, "text" in reply ? Math.max(1, Math.ceil(reply.text.length / 4)) : cap);
@@ -1422,7 +1451,7 @@ export async function startFakeBackend(i: {
 				return json(res, 200, {
 					id: `fixture-${t}`,
 					object: "chat.completion",
-					model: r.model,
+					model,
 					choices: [
 						{
 							index: 0,
@@ -1436,11 +1465,11 @@ export async function startFakeBackend(i: {
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			const chunk = (delta: Record<string, unknown>, finishReason: string | null = null) =>
 				res.write(
-					`data: ${JSON.stringify({ id: `fixture-${t}`, object: "chat.completion.chunk", model: r.model, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`,
+					`data: ${JSON.stringify({ id: `fixture-${t}`, object: "chat.completion.chunk", model, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`,
 				);
 			const done = (completion: number) => {
 				res.write(
-					`data: ${JSON.stringify({ id: `fixture-${t}`, object: "chat.completion.chunk", model: r.model, choices: [], usage: usage(completion) })}\n\n`,
+					`data: ${JSON.stringify({ id: `fixture-${t}`, object: "chat.completion.chunk", model, choices: [], usage: usage(completion) })}\n\n`,
 				);
 				res.end("data: [DONE]\n\n");
 			};

@@ -144,6 +144,8 @@ describe("startFakeBackend malformed request handling", () => {
 	it.each([
 		["prototype key model", { model: "toString" }],
 		["non-string model", { model: 42 }],
+		["object model with non-callable toString", { model: { toString: 1 } }],
+		["object model with null toString and valueOf", { model: { toString: null, valueOf: null } }],
 	])("rejects %s cleanly with HTTP 404 without crashing", async (_label, payload) => {
 		const serverLog = join(tmpDir(), "server.log");
 		const ac = new AbortController();
@@ -175,6 +177,57 @@ describe("startFakeBackend malformed request handling", () => {
 				signal: AbortSignal.timeout(1000),
 			});
 			expect(ok.status).toBe(200);
+		} finally {
+			ac.abort();
+			await fixture.close();
+		}
+	});
+
+	it.each([
+		["non-numeric temperature", { model: "qwen3:8b", temperature: "hot" }],
+		["non-numeric top_p", { model: "qwen3:8b", top_p: {} }],
+		["negative max_tokens", { model: "qwen3:8b", max_tokens: -1 }],
+		["zero max_tokens", { model: "qwen3:8b", max_tokens: 0 }],
+		["non-array messages", { model: "qwen3:8b", messages: "hi" }],
+		["null message entry", { model: "qwen3:8b", messages: [null] }],
+		["null content block", { model: "qwen3:8b", messages: [{ role: "user", content: [null] }] }],
+		["non-boolean stream", { model: "qwen3:8b", stream: "yes" }],
+	])("rejects %s with HTTP 400 before mutating task state and continues serving", async (_label, payload) => {
+		const serverLog = join(tmpDir(), "server.log");
+		const ac = new AbortController();
+		const fixture = await startFakeBackend({
+			listen: "127.0.0.1:0",
+			models: { "qwen3:8b": "worker" },
+			contextLength: 32768,
+			serverLog,
+			parameters: "temperature 0",
+			signal: ac.signal,
+		});
+		try {
+			const logBefore = readFileSync(serverLog, "utf8");
+			const bad = await fetch(`${fixture.url}/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify(payload),
+				signal: AbortSignal.timeout(1000),
+			});
+			expect(bad.status).toBe(400);
+			expect(await bad.json()).toMatchObject({ error: expect.any(String) });
+			expect(readFileSync(serverLog, "utf8")).toBe(logBefore);
+
+			const ok = await fetch(`${fixture.url}/chat/completions`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					model: "qwen3:8b",
+					messages: [{ role: "user", content: "hello" }],
+					max_tokens: 16,
+					stream: false,
+				}),
+				signal: AbortSignal.timeout(1000),
+			});
+			expect(ok.status).toBe(200);
+			expect(await ok.json()).toMatchObject({ id: "fixture-0", model: "qwen3:8b" });
 		} finally {
 			ac.abort();
 			await fixture.close();
