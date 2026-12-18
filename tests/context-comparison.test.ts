@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { scoreContextSlot } from "../scripts/context-comparison.ts";
 import {
 	inspectPiReceipt,
 	measureInstructionReads,
 	measurePiUsage,
 	parsePiTranscript,
 } from "../src/context-comparison/index.ts";
-import { tmpDir } from "./helpers/tmp.ts";
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const cwd = "/disposable/worker";
@@ -137,47 +134,4 @@ it("attributes named reads and exact re-delivery while retaining ambiguity about
 		ambiguousShellCalls: 1,
 		files: { [project.path]: 2, "/skill/SKILL.md": 1 },
 	});
-});
-
-it("attributes RPC reads to the controller checkout despite a conflicting persisted directory", () => {
-	const root = tmpDir();
-	const attemptId = "local";
-	const dir = join(root, attemptId);
-	const sessions = join(dir, "sessions", "worker");
-	const checkout = join(root, "checkout");
-	const context = join(root, "AGENTS.md");
-	mkdirSync(sessions, { recursive: true });
-	writeFileSync(context, "# global\n");
-	const file = join(sessions, "pi.jsonl");
-	writeFileSync(file, `${JSON.stringify({ ...header, cwd: join(checkout, "different-directory") })}\n`);
-	const events = [
-		{ type: "workspace", path: checkout },
-		{ type: "runtime-started", sessionId: header.id, sessionFile: file },
-	];
-	writeFileSync(
-		join(dir, "events.jsonl"),
-		`${events.map((event) => JSON.stringify({ ...event, at: "2026-11-29T00:00:00Z" })).join("\n")}\n`,
-	);
-	const row = scoreContextSlot({
-		store: root,
-		slot: "directory-attribution",
-		deps: { attemptsRoot: root, globalInstructions: context },
-		expectedGuide: Buffer.alloc(0),
-		expectedProfile: "",
-		wallMs: 1,
-		allowPartial: true,
-		outcome: { attemptId, ended: "completed", verdict: null, reportPath: null, exitCode: 0, recovered: [] },
-		workerRpc: {
-			entries: [
-				message("observed", {
-					role: "assistant",
-					content: [
-						{ type: "toolCall", id: "relative", name: "read", arguments: { path: "AGENTS.md" } },
-						{ type: "toolCall", id: "absolute", name: "read", arguments: { path: join(checkout, "AGENTS.md") } },
-					],
-				}),
-			],
-		},
-	});
-	expect(row.worker.reads).toMatchObject({ repeatedReads: 1, files: { [join(checkout, "AGENTS.md")]: 2 } });
 });

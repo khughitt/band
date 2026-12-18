@@ -61,7 +61,7 @@ import type { CodeSubject, Issue } from "./frozen-subject.ts";
 import { type Grant, type Overrides, computeGrant, computeRetryGrant, kindDigest } from "./grant.ts";
 import { shortId } from "./ids.ts";
 import type { LockHandle } from "./lock.ts";
-import { type LoreSource, type SelectionPin, resolveLore, selectWorkerInstructions } from "./lore.ts";
+import { type LoreSource, resolveLore, selectWorkerInstructions } from "./lore.ts";
 import { preflight } from "./preflight.ts";
 import { type LaunchReport, type Launcher, heldDetail, reportOf } from "./quiet-host.ts";
 import { type Recovered, recoverItem, settleRecordedReservation, userFileChanges } from "./recovery.ts";
@@ -116,7 +116,6 @@ export interface RunDeps {
 	profile: (root: string) => Promise<string | null>;
 	globalInstructions: string | null;
 	loreSource?: LoreSource;
-	comparison?: { taskId: string; arm: "full" | "selected"; pin: SelectionPin };
 	observeWorkerEvent?: (event: PiEvent) => void;
 	trialsDir: string | null;
 	bandRoot: string;
@@ -1482,7 +1481,6 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 	if (c.kind.context.includes("global")) {
 		try {
 			if (!d.globalInstructions) throw new Error("no global instructions source");
-			if (d.comparison && d.comparison.taskId !== o.taskId) throw new Error("comparison slot is for a different task");
 			const env = bandEnv(d.env);
 			const declaration = await workerContext({
 				root: ws.path,
@@ -1502,7 +1500,6 @@ async function afterClaim(a: Attempt, o: RunOptions, d: RunDeps, c: Ctx): Promis
 				dir: a.dir,
 				env,
 				signal: o.signal,
-				comparison: d.comparison,
 			});
 			const { file, ...publication } = publishWorkerInstructions(a.dir, selection, declaration);
 			a.log.append("worker-context", publication);

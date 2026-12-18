@@ -1,11 +1,10 @@
-/** The frozen slug task and independent acceptance checks for the private comparison. */
+/** The frozen slug task and independent acceptance checks for local-model trials. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ownedBytes } from "../../src/document.ts";
 import { parseSubject } from "../../src/frozen-subject.ts";
 import type { Spawner } from "../../src/scopes.ts";
 import { privateLocalSpawner } from "../context-comparison-local.ts";
-import type { scoreContextSlot } from "../context-comparison.ts";
 import { smokeCommand } from "../smoke.ts";
 
 export const slugCase = {
@@ -37,7 +36,8 @@ assert slug("\\t \\n") == ""
 `;
 
 export async function scoreSlugCase(i: {
-	row: Pick<ReturnType<typeof scoreContextSlot>, "artifact" | "worktree" | "startCommit">;
+	/** The attempt's recorded artifact subject, worker checkout and branch point, as its event log holds them. */
+	row: { artifact: unknown; worktree: unknown; startCommit: unknown };
 	spawner: Spawner;
 	env: Record<string, string>;
 	state: string;
