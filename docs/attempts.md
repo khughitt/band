@@ -100,7 +100,7 @@ and the receipt’s `sha256`. Use that SHA-256 to [decline the candidate](attemp
 | --- | --- |
 | Run | 0 eligible, 2 refused, 3 quarantined, 4 unwired, 5 idle (nothing to do, no candidate), 6 not allocated (a delegated start was used and Autonomy allocated no run), 7 held by a [quiet-host hold](#quiet-host-holds), 130 cancelled, 1 unfinished or unverifiable |
 | Inspect | 0 verified ended result, 2 invalid input, 1 unavailable, unfinished or unverifiable |
-| Reconcile | As run for the result it reaches; 2 for an unfinished supervised attempt, which it refuses |
+| Reconcile | As run for the result it reaches; 2 for a supervised attempt, which it refuses |
 | Decline | 0 committed or exact replay, 2 invalid input, ineligible verified result or lock refusal, 1 unavailable, unfinished or unverifiable |
 
 SIGINT and SIGTERM request cancellation. Band waits for the private run
@@ -164,11 +164,11 @@ band development reconcile <attempt-id>
 read-only and projects `delegation.start` from the log (an ending's, else
 `consumed` once the log holds header or issuer proof, else `unknown`). `run`
 applies the same steps once, inline, after it reaps the supervisor. `reconcile`
-refuses an unfinished supervised attempt, which keeps its attended recovery, and
+refuses a supervised attempt, which keeps its attended recovery, and
 writes nothing. It exits as `run` does for the result it reaches.
 
 1. It takes the attempt lock without waiting. A held lock means the runner is
-   alive: it reports `unfinished` and writes nothing. An ended attempt returns its
+   alive: it reports `unfinished` and writes nothing. An ended delegated attempt returns its
    result and writes nothing. A log that names another attempt ID than its
    directory is `unverifiable`, with nothing written or asked.
 2. It proceeds only on the host that created the attempt; elsewhere it reports

@@ -364,3 +364,24 @@ it("derives the pinned store and delegation from created and delegation-pin", ()
 	expect(audit.actor).toEqual(actor);
 	expect(audit.pinCheck).toEqual({ outcome: "pinned", detail: null, report: facts() });
 });
+
+it("refuses trailing-slash non-root paths in created request, store and leftovers", () => {
+	expect(() => replayAudit(created({ ...supervisedRequest, autonomy: `${supervisedRequest.autonomy}/` }))).toThrow(
+		/created request/,
+	);
+	expect(() => replayAudit(created({ ...supervisedRequest, repository: `${supervisedRequest.repository}/` }))).toThrow(
+		/created request/,
+	);
+	const slashStore = e("delegation-pin", {
+		outcome: "pinned",
+		detail: null,
+		report: facts(null, { storage: { ...store, path: `${store.path}/` } }),
+	});
+	expect(() => replayAudit([...delegatedCreated(), slashStore])).toThrow(/delegation-pin/);
+	const slashLeftover = e("delegation-pin", {
+		outcome: "conflict",
+		detail: "row",
+		report: facts(row("not-allocated", { leftover: ["/tmp/leftover/"] })),
+	});
+	expect(() => replayAudit([...delegatedCreated(), slashLeftover])).toThrow(/delegation-pin/);
+});

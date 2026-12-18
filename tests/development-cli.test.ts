@@ -1264,6 +1264,29 @@ it("refuses a supervised attempt and an older log, and inspects them as before",
 	});
 });
 
+it.each(["complete", "idle"] as const)(
+	"refuses an ended %s supervised attempt and leaves its log and inspect result untouched",
+	async (mode) => {
+		const { call, args, stateRoot } = cliFixture(mode);
+		const ran = await call(...args);
+		const id = idOf(ran.result);
+		const log = join(stateRoot, id, "events.jsonl");
+		const before = readFileSync(log);
+		const inspected = await call("inspect", id);
+		expect(inspected).toMatchObject({
+			code: 0,
+			result: { ended: true, eligible: mode === "complete", delegation: null },
+		});
+		const reconciled = await call("reconcile", id);
+		expect(reconciled).toMatchObject({
+			code: 2,
+			result: { ended: false, eligible: false, reason: "refused", delegation: null },
+		});
+		expect(readFileSync(log)).toEqual(before);
+		expect(await call("inspect", id)).toEqual(inspected);
+	},
+);
+
 it("keeps a failed spawn readable and settles it once the issuer answers", async () => {
 	const fixture = delegatedFixture("complete", { fault: "unexecutable-after-report" });
 	const ran = await fixture.call(...fixture.args);

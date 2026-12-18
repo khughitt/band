@@ -1,6 +1,6 @@
 // The development attempt log's vocabulary: replay and validation of supervised and delegated attempts.
 import { type BigIntStats, lstatSync } from "node:fs";
-import { isAbsolute, join, normalize } from "node:path";
+import { join } from "node:path";
 import type { RunnerIdentity } from "../attempts.ts";
 import { type BandEvent, EventLog, eventLine } from "../events.ts";
 import type { IssuerReport } from "./issuer.ts";
@@ -8,10 +8,12 @@ import {
 	type DevelopmentRequest,
 	type ReceiptPin,
 	type StoreIdentity,
+	canonicalPath,
 	isObjectId,
 	isRunId,
 	isSha256,
 	readOwnedBytes,
+	sameStore,
 } from "./receipts.ts";
 
 export const RECOVERY_OBSERVATIONS = 32;
@@ -87,10 +89,6 @@ function invalidEvent(event: string): never {
 	throw new Error(`invalid development attempt event: ${event}`);
 }
 
-function canonicalAbsolute(value: unknown): value is string {
-	return typeof value === "string" && isAbsolute(value) && normalize(value) === value && !value.includes("\0");
-}
-
 function plain(value: unknown, fields: readonly string[], event: string): JsonRecord {
 	if (!value || typeof value !== "object" || Array.isArray(value)) invalidEvent(event);
 	const keys = Object.keys(value);
@@ -129,8 +127,8 @@ function recordedRequest(value: unknown): { request: DevelopmentRequest; actor: 
 	if (!value || typeof value !== "object" || Array.isArray(value)) invalidEvent("created request");
 	const { autonomy, repository, base, deadlineSeconds, failAfterBundle } = value as JsonRecord;
 	if (
-		!canonicalAbsolute(autonomy) ||
-		!canonicalAbsolute(repository) ||
+		!canonicalPath(autonomy) ||
+		!canonicalPath(repository) ||
 		!isObjectId(base) ||
 		typeof deadlineSeconds !== "number" ||
 		!Number.isFinite(deadlineSeconds) ||
@@ -198,7 +196,7 @@ function recordedRunner(value: unknown, event: string): RunnerIdentity {
 
 function recordedStore(value: unknown, event: string): StoreIdentity {
 	const { path, device, inode } = plain(value, ["path", "device", "inode"], event);
-	if (!canonicalAbsolute(path) || !integer(device, 0) || !integer(inode, 1)) invalidEvent(event);
+	if (!canonicalPath(path) || !integer(device, 0) || !integer(inode, 1)) invalidEvent(event);
 	return { path, device, inode };
 }
 
@@ -219,7 +217,7 @@ function recordedFacts(value: unknown, event: string): ReportFacts {
 			(dispositionSha256 !== null && !isSha256(dispositionSha256)) ||
 			!Array.isArray(leftover) ||
 			leftover.length > 2 ||
-			!leftover.every(canonicalAbsolute)
+			!leftover.every(canonicalPath)
 		)
 			invalidEvent(event);
 		start = {
@@ -239,9 +237,6 @@ function recordedFacts(value: unknown, event: string): ReportFacts {
 		start,
 	};
 }
-
-const sameStore = (left: StoreIdentity, right: StoreIdentity) =>
-	left.path === right.path && left.device === right.device && left.inode === right.inode;
 
 /** Whether a report came from the pinned grant: its digest and its store both equal the pins. */
 export function fromPinnedGrant(report: ReportFacts, grantDigest: string, storage: StoreIdentity): boolean {

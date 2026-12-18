@@ -160,6 +160,46 @@ it("refuses a missing or mistyped field", () => {
 	}
 });
 
+it("refuses trailing-slash non-root paths consistently with receipts", () => {
+	const state = issuer({ row: cleanRow });
+	expect(() =>
+		parseIssuerReport(
+			edited(state, (r) => {
+				(r.storage as Record<string, unknown>).path = `${storage.path}/`;
+			}),
+			attempt,
+		),
+	).toThrow(/storage is invalid/);
+	expect(() =>
+		parseIssuerReport(
+			edited(state, (r) => {
+				const row = (r.starts as Record<string, unknown>[])[0];
+				(row.roots as Record<string, unknown>).state = "/attempt/state/";
+			}),
+			attempt,
+		),
+	).toThrow(/missing or mistyped/);
+	expect(() =>
+		parseIssuerReport(
+			edited(state, (r) => {
+				const row = (r.starts as Record<string, unknown>[])[0];
+				(row.roots as Record<string, unknown>).cache = "/attempt/cache/";
+			}),
+			attempt,
+		),
+	).toThrow(/missing or mistyped/);
+	const notAllocated = issuer({
+		row: {
+			run: fixtureRun,
+			allocated: false,
+			outcome: "not-allocated",
+			dispositionSha256: null,
+			leftover: ["/attempt/state/runs/x/"],
+		},
+	});
+	expect(() => parseIssuerReport(reply(notAllocated), attempt)).toThrow(/missing or mistyped/);
+});
+
 it("refuses facts that serialize over 48 KiB and a third leftover path", () => {
 	const root = mkdtempSync(join(realpathSync(tmpdir()), "band-issuer-log-"));
 	roots.push(root);

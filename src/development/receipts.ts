@@ -172,7 +172,7 @@ function timestamp(value: unknown): boolean {
 	);
 }
 
-function canonicalPath(value: unknown): value is string {
+export function canonicalPath(value: unknown): value is string {
 	return (
 		typeof value === "string" &&
 		isAbsolute(value) &&
@@ -199,7 +199,7 @@ function storeIdentity(value: unknown): value is StoreIdentity {
 	return Object.keys(value).length === 3 && canonicalPath(path) && nonnegativeInteger(device) && positiveInteger(inode);
 }
 
-const sameStore = (left: StoreIdentity, right: StoreIdentity) =>
+export const sameStore = (left: StoreIdentity, right: StoreIdentity) =>
 	left.path === right.path && left.device === right.device && left.inode === right.inode;
 
 function expectedDelegation(request: DevelopmentRequest): DevelopmentDelegation | null {

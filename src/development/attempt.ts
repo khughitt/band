@@ -502,14 +502,16 @@ export async function reconcileDevelopment(stateRoot: string, attemptId: string)
 			});
 		try {
 			const { audit } = readAudit(dir);
-			if (audit.ending) return await inspectAudit(dir, attemptId, audit);
 			const delegation = delegationOf(audit);
 			if (!delegation)
 				return developmentResult({
 					attemptId,
 					reason: "refused",
-					detail: `reconcile settles delegated attempts only; ${recovery(dir, audit.request, audit.runId)}`,
+					detail: audit.ending
+						? "reconcile settles delegated attempts only; use inspect for an ended supervised attempt"
+						: `reconcile settles delegated attempts only; ${recovery(dir, audit.request, audit.runId)}`,
 				});
+			if (audit.ending) return await inspectAudit(dir, attemptId, audit);
 			// The log must describe this directory's attempt: the issuer is asked about the directory's ID.
 			if (audit.request.delegation?.attempt !== attemptId)
 				return developmentResult({

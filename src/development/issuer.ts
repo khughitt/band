@@ -1,8 +1,7 @@
 // The delegation issuer: Autonomy's `delegation report` and `run close`, run bounded and read strictly.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { isAbsolute, normalize } from "node:path";
-import { type StoreIdentity, isRunId, isSha256, strictRecord } from "./receipts.ts";
+import { type StoreIdentity, canonicalPath, isRunId, isSha256, strictRecord } from "./receipts.ts";
 
 export const REPORT_BYTES = 1024 * 1024;
 export const REPORT_TIMEOUT_MS = 20_000;
@@ -70,12 +69,10 @@ function record(value: unknown, name: string, fields: readonly string[]): JsonRe
 const integer = (value: unknown, least: number): value is number =>
 	typeof value === "number" && Number.isSafeInteger(value) && value >= least;
 const text = (value: unknown): value is string => typeof value === "string";
-const absolute = (value: unknown): value is string =>
-	typeof value === "string" && isAbsolute(value) && normalize(value) === value && !value.includes("\0");
 
 function storageOf(value: unknown): StoreIdentity {
 	const storage = record(value, "storage", ["path", "device", "inode"]);
-	require(absolute(storage.path) && integer(storage.device, 0) && integer(storage.inode, 1), "storage is invalid");
+	require(canonicalPath(storage.path) && integer(storage.device, 0) && integer(storage.inode, 1), "storage is invalid");
 	return { path: storage.path, device: storage.device, inode: storage.inode };
 }
 
@@ -87,8 +84,8 @@ function startOf(value: unknown, attempt: string): IssuerStart {
 	require(integer(start.ordinal, 1) &&
 		isRunId(start.run) &&
 		integer(start.at, 0) &&
-		absolute(roots.state) &&
-		absolute(roots.cache) &&
+		canonicalPath(roots.state) &&
+		canonicalPath(roots.cache) &&
 		text(start.repository) &&
 		text(start.actor) &&
 		text(start.base) &&
@@ -100,7 +97,7 @@ function startOf(value: unknown, attempt: string): IssuerStart {
 		text(start.outcome) &&
 		OUTCOMES.includes(start.outcome) &&
 		Array.isArray(start.leftover) &&
-		start.leftover.every(absolute), "row has a missing or mistyped field");
+		start.leftover.every(canonicalPath), "row has a missing or mistyped field");
 	const outcome = start.outcome as IssuerOutcome;
 	const verdict = (VERDICTS as readonly string[]).includes(outcome);
 	require(verdict
