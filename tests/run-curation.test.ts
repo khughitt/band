@@ -8,11 +8,11 @@ import { documentNextStep, documentStartNote } from "../src/adapters/tasks/notes
 import { readRequest } from "../src/adapters/tasks/request.ts";
 import { readSourceDecisions } from "../src/adapters/tasks/resolution.ts";
 import { readAttemptSummaries } from "../src/attempts.ts";
+import { resolveMain } from "../src/commands/resolve.ts";
 import { type DocumentKind, documentProducerOf, loadKind } from "../src/config.ts";
 import { type Recheck, curationBrief, curationPacket, freezeInput } from "../src/curation/index.ts";
 import type { DocumentSubject } from "../src/frozen-subject.ts";
 import { activeDecisions } from "../src/resolution.ts";
-import { resolveMain } from "../src/resolve.ts";
 import { type RunOptions, bandRun } from "../src/run.ts";
 import { plainSpawner } from "../src/scopes.ts";
 import { runCommand } from "../src/tasks-cli.ts";

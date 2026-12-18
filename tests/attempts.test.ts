@@ -263,6 +263,7 @@ describe("readAttemptSummaries", () => {
 		const touchedCallers = [
 			"revision/consultation.ts",
 			"commands/revision.ts",
+			"revision-lifecycle.ts",
 			"recovery.ts",
 			"run.ts",
 			"change-attempt.ts",

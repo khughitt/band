@@ -20,6 +20,7 @@ import {
 } from "../src/admission/index.ts";
 import { createAttempt } from "../src/attempts.ts";
 import { cliMain } from "../src/cli.ts";
+import { resolveMain } from "../src/commands/resolve.ts";
 import type { Kind, ModelPolicy } from "../src/config.ts";
 import type { RevisionInbox } from "../src/conversation/inbox.ts";
 import type { relayQuestion } from "../src/conversation/question.ts";
@@ -32,7 +33,7 @@ import type { RevisionGrant } from "../src/grant.ts";
 import { type Recovered, recoverOne } from "../src/recovery.ts";
 import { canonicalJson } from "../src/request.ts";
 import { type Decision, activeDecisions } from "../src/resolution.ts";
-import { type ResolutionReport, resolveMain } from "../src/resolve.ts";
+import type { ResolutionReport } from "../src/resolve.ts";
 import {
 	reviewEventDigest,
 	revisionProposalJsonName,

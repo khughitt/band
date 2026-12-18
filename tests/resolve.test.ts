@@ -14,6 +14,7 @@ import {
 } from "../src/adapters/tasks/resolution.ts";
 import { projectSnapshot } from "../src/adapters/tasks/snapshot.ts";
 import { createAttempt } from "../src/attempts.ts";
+import { type ResolveMainDeps, resolveMain } from "../src/commands/resolve.ts";
 import { EventLog } from "../src/events.ts";
 import type { Subject } from "../src/frozen-subject.ts";
 import { kindDigest } from "../src/grant.ts";
@@ -29,7 +30,7 @@ import {
 	observationDigest,
 	projectResolution,
 } from "../src/resolution.ts";
-import { type ResolveMainDeps, readResolution, resolveMain } from "../src/resolve.ts";
+import { readResolution } from "../src/resolve.ts";
 import { decideTask, reviewCapacity } from "../src/sweep.ts";
 import { TasksCli, runCommand } from "../src/tasks-cli.ts";
 import {
