@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symli
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
+import { fixtureLore } from "./helpers/lore.ts";
 import { facts, hello, setup, whenExists } from "./helpers/run.ts";
 import { TASKS_BIN, addTask, makeProject, registerLore } from "./helpers/tasks-project.ts";
 it("initializes once and inspects the pinned journal without repairing a torn tail", async () => {
@@ -63,7 +64,6 @@ async function supervisedCli() {
 	const script = (file: string, body: string) => writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o700 });
 	symlinkSync(TASKS_BIN, join(bin, "tasks"));
 	symlinkSync(deps.pi, join(bin, "pi"));
-	registerLore(p.env, `[ "$1 $2" = "profile session" ] || exit 64\necho 'profile: fixture'`);
 	script(
 		join(bin, "systemctl"),
 		'case "$2" in list-units|stop) exit 0;; is-active) echo inactive; exit 3;; *) exit 1;; esac',
@@ -77,11 +77,21 @@ async function supervisedCli() {
 	symlinkSync(deps.reviewEffort, join(agents, "review-effort"));
 	script(
 		join(agents, "harness-facts"),
-		`case "$2" in headless-controls) echo '${JSON.stringify(await facts("headless-controls"))}';; usage-reported) echo '${JSON.stringify(await facts("usage-reported"))}';; *) exit 1;; esac`,
+		`case "$2" in headless-controls) echo '${JSON.stringify(await facts("headless-controls"))}';; usage-reported) echo '${JSON.stringify(await facts("usage-reported"))}';; *) echo null;; esac`,
 	);
 	const instructions = join(p.env.HOME, ".pi", "agent");
 	mkdirSync(instructions, { recursive: true });
-	writeFileSync(join(instructions, "AGENTS.md"), "# Fixture");
+	const globalInstructions = join(instructions, "AGENTS.md");
+	writeFileSync(globalInstructions, "# Fixture");
+	const selector = fixtureLore(p.env, globalInstructions);
+	registerLore(
+		p.env,
+		`case "$1 $2" in
+"profile session") echo 'profile: fixture' ;;
+"context select") exec '${selector.launcher.replaceAll("'", "'\\''")}' "$@" ;;
+*) exit 64 ;;
+esac`,
+	);
 	const env = { ...p.env, PATH: `${bin}:${p.env.PATH}`, FAKE_PI_SCRIPTS: deps.env.FAKE_PI_SCRIPTS };
 	const cli = (args: string[]) =>
 		spawnSync(process.execPath, [resolve("src/cli.ts"), ...args], {
