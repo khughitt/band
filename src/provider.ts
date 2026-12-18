@@ -165,7 +165,7 @@ function modelProblems(m: unknown, path: string, local: boolean, out: string[]):
 	if (typeof m.id !== "string" || m.id === "") {
 		out.push(`${path}.id: not a non-empty string`);
 	}
-	if ("name" in m && typeof m.name !== "string") out.push(`${path}.name: not a string`);
+	if ("name" in m && (typeof m.name !== "string" || m.name === "")) out.push(`${path}.name: not a non-empty string`);
 	if ("reasoning" in m && typeof m.reasoning !== "boolean") {
 		out.push(`${path}.reasoning: not a boolean`);
 	}
@@ -182,9 +182,11 @@ function modelProblems(m: unknown, path: string, local: boolean, out: string[]):
 		const map = m.thinkingLevelMap;
 		if (!isObj(map)) out.push(`${path}.thinkingLevelMap: not an object`);
 		else {
-			for (const key of Object.keys(map)) {
+			for (const [key, value] of Object.entries(map)) {
 				if (!THINKING_LEVELS.has(key)) {
 					out.push(`${path}.thinkingLevelMap.${key}: not a pi thinking level`);
+				} else if (typeof value !== "string" && value !== null) {
+					out.push(`${path}.thinkingLevelMap.${key}: not a string or null`);
 				}
 			}
 		}
@@ -239,7 +241,7 @@ export function providerDefinitionProblems(def: unknown, env: string | null): st
 	if (!isObj(def)) return ["$: not an object"];
 	const refs = env === null ? [] : [`$${env}`, `\${${env}}`];
 	refusedKeys(def, PROVIDER_KEYS, "", out);
-	if ("name" in def && typeof def.name !== "string") out.push("name: not a string");
+	if ("name" in def && (typeof def.name !== "string" || def.name === "")) out.push("name: not a non-empty string");
 	if (typeof def.baseUrl !== "string") out.push("baseUrl: not a string");
 	else if (env === null) {
 		const port = LOCAL_URL.exec(def.baseUrl)?.[1];

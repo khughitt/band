@@ -20,6 +20,9 @@ describe("providerDefinitionProblems", () => {
 		const braced = valid();
 		braced.apiKey = "${HYPER_API_KEY}";
 		expect(problems(braced)).toEqual([]);
+		const nullableMap = valid();
+		nullableMap.models[0].thinkingLevelMap = { off: "off", low: null, high: "high" };
+		expect(problems(nullableMap)).toEqual([]);
 	});
 
 	it("accepts the granted env reference as a header value", () => {
@@ -244,6 +247,48 @@ describe("providerDefinitionProblems", () => {
 				d.models[0].thinkingLevelMap.turbo = "x";
 			},
 			"thinkingLevelMap.turbo",
+		],
+		[
+			"numeric thinkingLevelMap value",
+			(d) => {
+				d.models[0].thinkingLevelMap.high = 1;
+			},
+			"models[0].thinkingLevelMap.high",
+		],
+		[
+			"boolean thinkingLevelMap value",
+			(d) => {
+				d.models[0].thinkingLevelMap.high = true;
+			},
+			"models[0].thinkingLevelMap.high",
+		],
+		[
+			"object thinkingLevelMap value",
+			(d) => {
+				d.models[0].thinkingLevelMap.high = {};
+			},
+			"models[0].thinkingLevelMap.high",
+		],
+		[
+			"undefined thinkingLevelMap value",
+			(d) => {
+				d.models[0].thinkingLevelMap.high = undefined;
+			},
+			"models[0].thinkingLevelMap.high",
+		],
+		[
+			"empty provider name",
+			(d) => {
+				d.name = "";
+			},
+			"name",
+		],
+		[
+			"empty model name",
+			(d) => {
+				d.models[0].name = "";
+			},
+			"models[0].name",
 		],
 		[
 			"command header",
