@@ -136,8 +136,7 @@ When a local role's observations held before and after its session, the report s
 `local model API charges: zero`, which excludes electricity and hardware and does not
 establish complete usage; a hosted reviewer keeps its catalog estimate. Limits stay
 advisory ([limits](policy.md#limits)): a no-secret role's endpoint is unauthenticated,
-callable outside the meter. Replay's and the pilot's metered readers refuse a no-secret
-credential.
+callable outside the meter.
 
 ## Worker stream diagnostics
 

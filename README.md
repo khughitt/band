@@ -202,10 +202,7 @@ or `incomplete` verdict fails it.
 - `src/` — band's TypeScript sources, run directly by Node ≥ 26; `src/runtime/pi-rpc.ts` owns the pi RPC client.
 - `kinds/` — reviewed requests for tools, models and budgets; `kinds/code-xs.toml` is the direct extra-small task kind, `kinds/curation-proposal.toml` the single-pass curation proposal kind, and `kinds/curation-revision.toml` the bounded two-round curation revision kind.
 - `rubrics/` — review instructions; `rubrics/code-review.md` judges outcome, proof and architecture, `rubrics/curation-review.md` a curation proposal.
-- `scripts/` — operator tools: `just smoke`'s scratch attempt, the cheap-model pilot and reviewer replay, the supervised local-model proof, and the Hyper provider definition.
-  Pilot commands that can update a manifest use a `.<manifest-name>.lock` file beside it.
-  Concurrent commands targeting that manifest on the same filesystem exit with an error.
-  Keep the lock file in place so every process locks the same file.
+- `scripts/` — operator tools: `just smoke`'s scratch attempt, the supervised local-model proof, the offline review-card driver, the Hyper provider definition, the local context-comparison helper, and the pre-push lineage guard.
 - `tests/` — vitest suites, one per module; `tests/fixtures/fake-pi` runs the scripted RPC fixture in `tests/fixtures/fake-pi.ts`.
 - `docs/` — current references (below).
 - `tools/` — the shared Ops tools and guides bundled with this checkout.
@@ -246,7 +243,7 @@ force and a 35-minute job timeout: ops-check and ops-docs hygiene, `check-code`
 static checks, then the complete current Vitest suite. JUnit is retained before timing
 cleanup with combined output and the expected module inventory. Detached task-record
 validation stays local; pinned tasks supplies the fixture CLI, and pinned
-work-link/zsh runs synthetic replay restoration. Verification receives an explicit
+work-link and zsh remain available in CI. Verification receives an explicit
 allowlist and isolated HOME/config/state/Git/timing paths and temporary directories.
-Hosted guards omit user-manager, real Pi, Pi type-definition and private-records
-coverage. Ordinary CI uses synthetic fixtures and requires no provider key.
+Hosted guards omit user-manager, real Pi, and Pi type-definition coverage.
+Ordinary CI uses synthetic fixtures and requires no provider key.

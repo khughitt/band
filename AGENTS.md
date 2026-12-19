@@ -38,12 +38,12 @@ refs/heads/* coverage. Uncovered remote/tag requests retain the coverage warning
 `just ci-test` runs resolvable `ci-hygiene` (ops-check and ops-docs check), `check-code`
 static checks and the full Vitest suite, retaining JUnit before timing cleanup and
 combined output. Detached `tasks check` stays mandatory locally; pinned tasks still
-supplies the fixture CLI. Synthetic replay restoration uses pinned work-link and
-zsh, with dedicated temporary directories. Verification receives an explicit
+supplies the fixture CLI, and pinned work-link and zsh remain available in CI with
+dedicated temporary directories. Verification receives an explicit
 allowlisted environment and isolated HOME/config/state/Git/timing paths.
 
-Hosted guards omit user-manager, real pi/type-definition and private-records
-coverage, and the guarded probe of the installed reviewer-effort helper. The
+Hosted guards omit user-manager and real pi/type-definition coverage, and the
+guarded probe of the installed reviewer-effort helper. The
 claim-scoped tasks adapter runs in the portable suite. Exact adoption counts, omissions, approvals and rollback evidence belong
 to the project's private records.
 
@@ -76,10 +76,6 @@ project. It spends money, needs your policy and credentials, and no hook runs it
 
 Band keeps per-module Vitest suites directly in `tests/` to keep the existing suites and their new counterparts together.
 
-- `scripts/replay.ts` prepares and scores the frozen reviewer calibration. Its `run` command requires recorded spending authority and a separately approved provider-capped reviewer key; `prepare` makes no model calls.
-- The round-one replay definition and original rubric are pinned private inputs under `records band/docs/reports/cheap-model-pilot/`. Portable tests use synthetic definitions. A frozen run's recorded code hashes identify the private checkout needed to reproduce that run.
-- `scripts/replay.ts` and `scripts/pilot.ts` read and write their data under `records band/docs/reports` (resolved by `src/records.ts` through `tasks where`); data tests skip with the `RecordsUnavailable` reason when that directory is absent.
-- `scripts/pilot.ts` runs the cheap-model pilot round. It keeps its round manifests (`round-<n>.json`; the highest round unless `PILOT_MANIFEST` names one) under `records band/docs/reports/cheap-model-pilot/`.
 - `scripts/local-attempt.ts` drives a supervised local proof from a data-only card: `rehearse` (no inference, a synthetic fixture), `run` (live; needs `--approval-ref` naming recorded authority) and `cleanup` (stops what a killed driver left). `scripts/local-proof.ts` holds its observation relay, llama-server log parser, native qualification suite and rehearsal fixture. Neither runs from a hook; see `docs/local-models.md`.
 - `src/conversation/` runs pi-durable turns that yield on a question and resume from its answer (`docs/conversations.md`); `worker.ts` is the process it launches and loads the pinned pi install at run time. `band science-action` drives governed conversations through it; `curation-revision` (`band run`, `band resume`, `band cancel`, recovery) reuses only its `band.question` document and Relay inbox for one task-backed clarification, launching no conversation turn.
 - `src/curation/` runs a curation proposal attempt: the request's block, the frozen input, the reply contract and validation, the prompts and the rendering (`docs/proposals.md`); it never imports `src/run.ts`. `src/revision/` reconciles a single round-1 clarification question across Relay and Tasks (`src/commands/revision.ts` parses `band resume` and `band cancel`, and `src/revision-lifecycle.ts` runs them); its `src/revision/projection/` subsystem projects round-bound document evidence and the stored question from the event log without calling an adapter, so `src/adapters/tasks/` and `src/resolution/` import it rather than `src/revision/index.ts`. `src/document.ts` seals and reads attempt-owned documents and checks their envelope, independent of any format.

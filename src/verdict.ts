@@ -11,8 +11,8 @@ export interface Verdict {
 	judges: string[];
 }
 
-/** The adverse check-exit evidence, shared with the pilot's recorded facts. */
-export function checkFailure(exit: Exit): string | null {
+/** The adverse check-exit evidence. */
+function checkFailure(exit: Exit): string | null {
 	if (exit.timedOut) return "checks reached their ceiling";
 	const failures = [
 		exit.code !== 0 && `exit ${exit.code}`,
