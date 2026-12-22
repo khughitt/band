@@ -386,8 +386,8 @@ manual path (`manual-baseline`) and the routed path (`band-completion`,
 `band-cancellation`) as soon as `thread.started` binds the UUID `thread_id`.
 It carries `sessionId` (the `thread_id`), `nativeRef` (`codex:<thread_id>`),
 `observedModel: null` and `observedEffort: null`, because the Codex `exec`
-stream reports neither model nor effort (the requested model stays on
-`reviewRoute` only). On the routed path, `review-submit-intent` precedes
+stream reports neither model nor effort (on the routed path the requested
+model is in `reviewRoute` and `model`). There, `review-submit-intent` precedes
 `review-started` with `reviewRoute.harness: "codex"`,
 `reviewRoute.funding: "offline-fixture"` and `reviewFunding: null`.
 `offline-review-ended` repeats `nativeRef` (`codex:<thread_id>`, or `null` when
