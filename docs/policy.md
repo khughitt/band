@@ -82,6 +82,7 @@ lead and is read by `band artifact-review`.
 
 ## Attended artifact review
 
+This is the authority for [attended artifact review](artifact-review.md).
 The operator maintains `artifact-authority/<authorityRef>.json` alongside
 Band's policy. The file is private to its owner. It records `attended: true`,
 the specific `invocation`, `source` task and `dispatchKey`, and the SHA-256

@@ -67,7 +67,7 @@ own `band-rehearsal-<run>-*` units on exit. It needs systemd 254 or later with a
 user manager delegating `memory` and `pids`, Bubblewrap, `unshare`, `setpriv` and
 `script`. Without the first variable every row is skipped, so hosted CI, which has
 no user manager, skips it. Running it is a deliberate act and is no activation;
-see `docs/attempts.md`.
+see `docs/development.md`.
 
 `just smoke` with `BAND_SMOKE_MODEL=provider/model` runs one real attempt in a scratch
 project. It spends money, needs your policy and credentials, and no hook runs it.

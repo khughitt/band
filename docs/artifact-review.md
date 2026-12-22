@@ -1,0 +1,78 @@
+# Attended artifact review
+
+Type: protocol; document types 1. This covers `band artifact-review`: how a controller
+submits a frozen artifact for review, what binds the request to its authority, what
+inspection returns, and how permits, acknowledgment and cancellation settle it. The
+protocol is currently unversioned. Participants: the Flows controller (the source,
+which owns the verdict and publication), Band, and the reviewers it starts, one lead
+and an optional specialist. [Policy and grants](policy.md#attended-artifact-review)
+defines the authority file; the
+[attempt record](attempt-record.md#attended-artifact-review-attempts) is the data model
+of the journal. [Attempts](attempts.md) is the separate protocol of `band run`, whose
+own review is described in [review](review.md).
+
+## Command
+
+```sh
+band artifact-review submit <request.json>
+band artifact-review inspect <dispatch-key>
+band artifact-review cancel <dispatch-key> <expected-namespace> <expected-binding-digest>
+band artifact-review permit <dispatch-key> <attempt-id> <output-sha256>
+band artifact-review ack <dispatch-key> <source-result.json>
+```
+
+The Flows controller supplies a source-issued `dispatchKey` and `work` with
+`source` (task ID), `invocation`, `repository`, full Git `base` and `tree`,
+`flowRev`, `kindRev`, `authorityRef`, and `requiredReads` (paths in the frozen
+tree). It pins `packet`, `role` and `rubric` with absolute `path` and
+`sha256` pairs. The packet carries the frozen diff, acceptance criteria and
+check evidence. `flowRev` and `kindRev` are SHA-256 pins. `team` may select
+`lead` and `testEvidenceSpecialist` by route alias. The kind selects
+`pi-hyper-readonly` by default. A two-reader review reserves both launches
+before the specialist starts and waits for that reader to exit before the
+lead starts. When approved, an `assignment` with `ref` and `level` applies
+to the lead only. See [attended authority](policy.md#attended-artifact-review).
+
+Supply `expectedNamespace` from the source slot's journal pin and
+`expectedBindingDigest` from the canonical digest of
+`{requestDigest, authorityDigest, participants}`. The request digest covers the
+decoded work, key, team and assignment. The authority digest covers the
+normalized grant. Participants carry the ordered slots, route pins and requested
+effort. Band compares its independently resolved binding before admitting a key
+or starting a participant.
+
+Identical submissions return the durable attempt and its current state.
+`inspect` returns `absent` with the namespace after reading an intact journal.
+Cancellation of an absent key persists a `cancelled-before-admission` receipt with
+the key, binding digest, namespace and journal sequence. The fence holds no
+capacity and rejects conflicting or delayed admission after restart. An admitted
+key uses the existing stop and drain path. Attempt inspection's
+participant entries record the selected route and native session, launch
+intent, process exit, requested and observed effort, required reads, and
+usage when known. A sealed lead handoff includes `outputBase64` and
+`outputDigest` (SHA-256), native identity and the specialist's sealed
+report and digest when used. Flows validates the verdict and owns the
+review round and publication.
+
+## Failures, permits and stops
+
+Request the permit for the exact handoff before making a source write.
+A prior stop permanently denies that permit. A stop after a permit
+preserves its digest and holds the review until the source delivers a
+durable outcome. After Flows reopens its source receipt, send
+`{"permit": <returned permit>, "publication": {"outcome": "published" | "refused", "receiptDigest": "<sha256>"}}`
+to `ack`. Exact repeats recover the same decision. A transient source
+error leaves the permit unresolved. After interrupted cleanup, repeat
+`cancel` to reconcile drain; the journal keeps execution liability
+until the participant's exit or drain is confirmed.
+
+## Offline fixture
+
+The offline controller in `tests/fixtures/artifact-review.ts` exercises
+submission through the same command handler, with scripted Pi and Claude
+routes. The installed command can inspect and arbitrate those receipts in
+the same local namespace. New live submissions require a qualified
+participant runtime. The fixture confines state, task writes and Git
+settings to disposable test directories. Its real tracker write is evidence
+for a Flows integrity check. The read-only Tasks wrapper exits 3 on the
+ordinary write command and is advisory.

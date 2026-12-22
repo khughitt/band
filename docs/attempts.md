@@ -2,7 +2,8 @@
 
 Type: protocol; document types 1. This covers one supervised attempt end to end
 (`band run` from admission through claim, worktree, baseline, worker, checks and review
-to the park), `band recover`, the locks, each child's environment, and the failures.
+to the park), `band recover`, quiet-host holds, the locks, each child's environment, the
+failures, and where the offline Claude card keeps its attempts.
 An attempt of a document kind shares admission, claim, park and recovery but takes no
 worktree, baseline or checks: [proposals](proposals.md) covers its freeze, worker,
 validation, review and verdict. The protocol is currently unversioned. The
@@ -10,8 +11,12 @@ validation, review and verdict. The protocol is currently unversioned. The
 [policy and grants](policy.md) defines what an attempt may use;
 [attempt resolution](attempt-resolution.md) owns judgments, retry grants and
 integration after it ends; [sweep](sweep.md) reports which tasks could be
-attempted next. Participants: the person running band, band, the tasks tracker (the
-source), git, the systemd user manager, and pi as worker and reviewer.
+attempted next. [Offline development](development.md) and
+[attended artifact review](artifact-review.md) are separate protocols; the
+[quiet-host holds](#quiet-host-holds) here also apply to offline development and
+[conversations](conversations.md). Participants: the person running band, band, the
+tasks tracker (the source), git, the systemd user manager, Relay for launch admission,
+and pi as worker and reviewer.
 
 ## Ownership
 
@@ -56,227 +61,6 @@ failure to set up its dependencies (such as `tasks` or `pi` not found on `PATH`)
 and an unexpected error exits 1. SIGINT or SIGTERM cancels the attempt; a second signal
 exits 130 at once, with no JSON. `band recover` prints one JSON line per unfinished attempt (`id`, `case`, `ended`,
 and `skipped`, `retry`, `error` or `issues`) and exits 1 if any has an `error`.
-
-## Supervised offline development
-
-```sh
-band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> [--fail-after-bundle]
-band development run --autonomy <absolute-executable> --repository <local-path> --base <full-oid> --deadline <seconds> --delegation <id> --grant-digest <sha256> -- <actor argv...>
-band development inspect <attempt-id>
-band development reconcile <attempt-id>
-band development decline <attempt-id> --candidate-sha256 <digest>
-```
-
-Select a trusted executable that supports Autonomy’s v2 development run,
-and pass a full lowercase SHA-1 or SHA-256 commit ID and a positive finite
-deadline in seconds. For example, pass an absolute Autonomy launcher path as
-`"$autonomy_executable"`, the local checkout as `"$local_repo"`, and run
-`band development run --autonomy "$autonomy_executable" --repository "$local_repo" --base "$full_oid" --deadline 10`.
-The built-in actor creates a fixed empty commit and exports its incremental
-bundle. `--fail-after-bundle` asks the actor to exit unsuccessfully after
-export, so the complete scratch bundle stays in Autonomy’s quarantine custody.
-
-Band launches Autonomy with a private report descriptor and separate actor
-streams. The attempt owns its home, config, state and cache directories.
-Autonomy confines and supervises the actor, validates the bundle, and
-publishes the protected disposition. Band checks that the private allocation
-matches the requested repository, base and deadline and records the run ID
-and exact grant and terminal receipt digests. A missed report can be recovered
-from the unique protected allocation. A clean disposition with a verified
-digest chain permits reconstruction from the two retained bundles in a
-private bare Git receiver. An `idle` disposition means the actor declared it
-found nothing to do: the attempt ended with proven containment, no findings
-and no candidate. Band reports it as ended and ineligible with reason `idle`,
-not as a failure, and never reconstructs anything for it. Worktree bytes, refs and task status belong to
-the source. The receiver uses its own configuration and the staged bundles,
-so inspection still works after the source ref moves.
-
-Each command emits one JSON object with `attemptId`, `ended`, `runId`,
-`disposition`, `eligible`, `candidate`, `judgment`, `reason`, `detail` and
-`delegation`. Only an eligible result has a `candidate`, carrying the `tip`
-and the receipt’s `sha256`. Use that SHA-256 to [decline the candidate](attempt-resolution.md#supervised-development-decline).
-
-| Command | Exit |
-| --- | --- |
-| Run | 0 eligible, 2 refused, 3 quarantined, 4 unwired, 5 idle (nothing to do, no candidate), 6 not allocated (a delegated start was used and Autonomy allocated no run), 7 held by a [quiet-host hold](#quiet-host-holds), 130 cancelled, 1 unfinished or unverifiable |
-| Inspect | 0 verified ended result, 2 invalid input, 1 unavailable, unfinished or unverifiable |
-| Reconcile | As run for the result it reaches; 2 for a supervised attempt, which it refuses |
-| Decline | 0 committed or exact replay, 2 invalid input, ineligible verified result or lock refusal, 1 unavailable, unfinished or unverifiable |
-
-SIGINT and SIGTERM request cancellation. Band waits for the private run
-identity, asks `autonomy run stop <run-id>` using the same state and cache,
-and tracks the supervisor until it closes or the stop grace expires.
-After reaping the supervisor, Band gives held local pipes one second to
-drain. A pipe that stays open prevents eligibility and leaves the
-protected evidence available for recovery.
-Autonomy’s disposition and Band’s cancellation are separate facts.
-Cancellation before Band’s terminal append prevents eligibility even
-when Autonomy closed cleanly. If containment or close is unconfirmed, the
-attempt retains its evidence for attended recovery. After confirming the
-supervisor is gone, use the `autonomy run close <run-id>` command and the
-private environment shown in the run’s diagnostic. A Band attempt without
-a settled ending stays ineligible.
-
-### Delegated development starts
-
-With `--delegation`, `--grant-digest` and the granted command after `--`, Band
-starts one model-free run under an operator-issued Autonomy delegation instead
-of the fixture actor. The three go together; `--fail-after-bundle` belongs to the
-fixture and is refused with them. The ID matches `[A-Za-z0-9_-]{1,64}`, the
-digest is 64 lowercase hex digits, and the command has 1 to 64 arguments of at
-most 32,768 bytes of UTF-8 in total. Everything after the first `--` reaches
-Autonomy verbatim, including arguments that look like Band's own flags; Autonomy
-compares it with the grant's commands. Band reads no policy here and adds no
-switch: the operator's grant, which names the systemd user service Band runs in,
-is the only gate, and Band's flags can only narrow it.
-
-The attempt's ULID is the `--attempt` value Band gives Autonomy, used once. Before
-any start, Band asks `autonomy delegation report <id> --attempt <attempt>` in the
-attempt's private environment and pins the store that answered beside the digest.
-It refuses, with the start unused, when the report is unavailable, its digest
-differs, the grant is closed or has no starts left, or the reply or the logged
-facts leave no room for the row a later report can add. A row that already
-exists for the attempt is a conflict: nothing launches, and the attempt ends
-`unverifiable` with `start` `conflict`. Band then writes a launch marker, spawns
-`autonomy run --development --delegation <id> --attempt <attempt> … -- <argv>`,
-and records the supervisor's identity. The supervisor is Band's direct child, so
-the `--autonomy` executable must be Autonomy itself or replace itself with it in
-place.
-
-`delegation` in the JSON is null for a supervised attempt, or carries `id`,
-`grantDigest` and `start`: `unused`, `consumed`, `conflict`, or `unknown` until the
-issuer or the receipts settle it. A verified run header proves a consumed start
-without the issuer. After the supervisor is reaped, Band judges the attempt from
-its receipts first and asks the issuer only when they cannot settle it, in the
-order [reconciliation](#reconciling-a-delegated-attempt) states. A supervisor exit
-2 with no run and no row ends `refused` and unused; with a `not-allocated` row it
-ends `not-allocated`, consumed, exit 6. `idle` ends ineligible with one start
-used. Band starts nothing in response to any ending, and two identical
-invocations are two attempts that may each use a start.
-
-### Reconciling a delegated attempt
-
-```sh
-band development reconcile <attempt-id>
-```
-
-`reconcile` is the write path for an unfinished delegated attempt; `inspect` stays
-read-only and projects `delegation.start` from the log (an ending's, else
-`consumed` once the log holds header or issuer proof, else `unknown`). `run`
-applies the same steps once, inline, after it reaps the supervisor. `reconcile`
-refuses a supervised attempt, which keeps its attended recovery, and
-writes nothing. It exits as `run` does for the result it reaches.
-
-1. It takes the attempt lock without waiting. A held lock means the runner is
-   alive: it reports `unfinished` and writes nothing. An ended delegated attempt returns its
-   result and writes nothing. A log that names another attempt ID than its
-   directory is `unverifiable`, with nothing written or asked.
-2. It proceeds only on the host that created the attempt; elsewhere it reports
-   `unfinished` and writes nothing, since that host's lock and processes are not
-   visible here. With no launch marker the spawn never happened, and the attempt
-   ends as the recorded pin check decided, without the issuer: `refused` and
-   unused, `unverifiable` with `conflict`, or `unverifiable` and unused. Past the
-   marker it proceeds only when Band recorded its observation of the supervisor
-   (after reaping it, or after failing to spawn it), the boot has changed, or the
-   recorded supervisor is no longer that live process (a zombie counts as gone). Otherwise it reports `unfinished` and writes nothing,
-   which is also the case for an attempt that died between the marker and the
-   supervisor's identity until the boot changes.
-3. It reads the attempt's own receipts first. A run header that verifies, or the
-   log's record that Band verified one, proves a consumed start. A verdict that
-   fails verification, names another store, or contradicts a recorded supervisor
-   exit ends `unverifiable` without the issuer; one beside an agreeing recorded
-   exit ends as its disposition.
-4. Otherwise it asks `autonomy delegation report <id> --attempt <attempt>` and
-   reads the answer against the receipts. A report counts only when its digest and
-   store equal the pins. A `not-allocated` row ends `not-allocated`, consumed,
-   exit 6, with the leftover directories in the detail; Band deletes nothing. An
-   `unfinished` row for the run gets exactly one bounded `autonomy run close`, then
-   fresh reads of both receipts, and a new report only when they leave the
-   attempt open. Where Band recorded the supervisor's exit, the closed verdict is
-   judged against it: inline, that exit contradicts the closed run, which ends
-   `unverifiable`; in recovery with no recorded exit it ends as its disposition.
-   Either way the start is consumed and the attempt is ineligible. A `running` row, an unavailable
-   report or one from another store leaves the attempt unfinished. A verdict that
-   verifies and equals the issuer's settled row ends as that disposition, and a
-   clean candidate is verified and reconstructed before it is eligible.
-
-A recorded operator cancellation ends `cancelled`, and a recorded supervision
-timeout or contradiction ends `unverifiable`, whichever source confirmed the
-verdict; neither changes `start`. A run the pinned store does not account for is
-a store conflict, consumed and never eligible. With no verdict it stays
-unfinished and is the operator's to settle: the detail names the attempt, the run,
-the pinned store and the store that answered, and Band runs no `run close` there.
-Reconciliation runs only `delegation report` and `run close`; it never launches a
-run, never reuses the attempt ID and never creates an attempt. A pass that ends
-nothing records at most one differing report observation, at most 32 in all, so
-an attempt checked many times can still settle and be inspected.
-
-[Attempt record](attempt-record.md#offline-development-attempts) describes
-the retained files. Band’s focused tests exercise the real CLI with a
-controlled supervisor fixture and actual Git reconstruction. The separate
-offline Autonomy rehearsal verifies the full confined path.
-
-## Attended artifact review
-
-```sh
-band artifact-review submit <request.json>
-band artifact-review inspect <dispatch-key>
-band artifact-review cancel <dispatch-key> <expected-namespace> <expected-binding-digest>
-band artifact-review permit <dispatch-key> <attempt-id> <output-sha256>
-band artifact-review ack <dispatch-key> <source-result.json>
-```
-
-The Flows controller supplies a source-issued `dispatchKey` and `work` with
-`source` (task ID), `invocation`, `repository`, full Git `base` and `tree`,
-`flowRev`, `kindRev`, `authorityRef`, and `requiredReads` (paths in the frozen
-tree). It pins `packet`, `role` and `rubric` with absolute `path` and
-`sha256` pairs. The packet carries the frozen diff, acceptance criteria and
-check evidence. `flowRev` and `kindRev` are SHA-256 pins. `team` may select
-`lead` and `testEvidenceSpecialist` by route alias. The kind selects
-`pi-hyper-readonly` by default. A two-reader review reserves both launches
-before the specialist starts and waits for that reader to exit before the
-lead starts. When approved, an `assignment` with `ref` and `level` applies
-to the lead only. See [attended authority](policy.md#attended-artifact-review).
-
-Supply `expectedNamespace` from the source slot's journal pin and
-`expectedBindingDigest` from the canonical digest of
-`{requestDigest, authorityDigest, participants}`. The request digest covers the
-decoded work, key, team and assignment. The authority digest covers the
-normalized grant. Participants carry the ordered slots, route pins and requested
-effort. Band compares its independently resolved binding before admitting a key
-or starting a participant.
-
-Identical submissions return the durable attempt and its current state.
-`inspect` returns `absent` with the namespace after reading an intact journal.
-Cancellation of an absent key persists a `cancelled-before-admission` receipt with
-the key, binding digest, namespace and journal sequence. The fence holds no
-capacity and rejects conflicting or delayed admission after restart. An admitted
-key uses the existing stop and drain path. Attempt inspection's
-participant entries record the selected route and native session, launch
-intent, process exit, requested and observed effort, required reads, and
-usage when known. A sealed lead handoff includes `outputBase64` and
-`outputDigest` (SHA-256), native identity and the specialist's sealed
-report and digest when used. Flows validates the verdict and owns the
-review round and publication.
-
-Request the permit for the exact handoff before making a source write.
-A prior stop permanently denies that permit. A stop after a permit
-preserves its digest and holds the review until the source delivers a
-durable outcome. After Flows reopens its source receipt, send
-`{"permit": <returned permit>, "publication": {"outcome": "published" | "refused", "receiptDigest": "<sha256>"}}`
-to `ack`. Exact repeats recover the same decision. A transient source
-error leaves the permit unresolved. After interrupted cleanup, repeat
-`cancel` to reconcile drain; the journal keeps execution liability
-until the participant's exit or drain is confirmed.
-
-The offline controller in `tests/fixtures/artifact-review.ts` exercises
-submission through the same command handler, with scripted Pi and Claude
-routes. The installed command can inspect and arbitrate those receipts in
-the same local namespace. New live submissions require a qualified
-participant runtime. The fixture confines state, task writes and Git
-settings to disposable test directories. Its real tracker write is evidence
-for a Flows integrity check. The read-only Tasks wrapper exits 3 on the
-ordinary write command and is advisory.
 
 ## Quiet-host holds
 

@@ -167,7 +167,7 @@ band development reconcile "$attempt_id"
 band development decline "$attempt_id" --candidate-sha256 "$receipt_sha256"
 ```
 
-See [supervised offline development](docs/attempts.md#supervised-offline-development)
+See [offline development](docs/development.md)
 for the fixture, cancellation and recovery commands.
 
 `BAND_SMOKE_MODEL=provider/model just smoke` opts into one real attempt in a scratch
@@ -214,6 +214,8 @@ In reading order:
 
 - [Attempts](docs/attempts.md) — what one `band run` does from admission to the park, recovery, locks, each child's environment, and its failures.
 - [Attempt record](docs/attempt-record.md) — what an attempt writes: the event log, states, end reasons and exit codes, the artifact manifest.
+- [Offline development](docs/development.md) — `band development`: supervised and delegated runs under Autonomy, their exits, cancellation and reconciliation.
+- [Attended artifact review](docs/artifact-review.md) — `band artifact-review`: what a controller submits, inspects, permits and acknowledges.
 - [Policy and grants](docs/policy.md) — the policy file, kinds, the grant, providers, credentials, and which limits are advisory.
 - [Sweep](docs/sweep.md) — what `band sweep` reads, its decisions and reasons, and its report.
 - [Review](docs/review.md) — the reviewer's reply: severity levels, findings, verification, the rubric.

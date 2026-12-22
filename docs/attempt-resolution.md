@@ -32,7 +32,7 @@ grant permits only one attempt, which still passes every admission check.
 
 ## Supervised development decline
 
-For [offline development](attempts.md#supervised-offline-development),
+For [offline development](development.md),
 run `band development inspect <attempt-id>`. Band verifies the attempt’s
 clean terminal handoff and reconstructs the candidate from the two
 protected bundles. The JSON result names the candidate receipt digest
