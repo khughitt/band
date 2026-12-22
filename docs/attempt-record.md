@@ -5,8 +5,9 @@ directory, the `events.jsonl` log with every event type band appends and each fi
 the states and end reasons derived from it (with `band run`'s exit codes), the artifact
 manifest, and the provider configuration and local endpoint snapshots that events carry.
 The event log is currently unversioned: no event carries a schema version. The artifact
-manifest accepts `schema` 1 only. [Attempts](attempts.md) describes the protocol that
-writes these events; [policy and grants](policy.md) the recorded grant;
+manifest accepts `schema` 1 only. [Attempts](attempts.md),
+[offline development](development.md) and [attended artifact review](artifact-review.md)
+describe the protocols that write these events; [policy and grants](policy.md) the recorded grant;
 [resolution records](resolution-records.md#decision-schema) the decision schema; [review](review.md) the
 reviewer's findings; [local models](local-models.md) the qualification behind a local
 snapshot. Fields marked *diagnostic* explain a run but no band reader decides on them.
