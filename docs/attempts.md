@@ -16,7 +16,7 @@ attempted next. [Offline development](development.md) and
 [quiet-host holds](#quiet-host-holds) here also apply to offline development and
 [conversations](conversations.md). Participants: the person running band, band, the
 tasks tracker (the source), git, the systemd user manager, Relay for launch admission,
-and pi as worker and reviewer.
+pi as worker and reviewer, and Claude Code as the reviewer of a named review route.
 
 ## Ownership
 
@@ -59,12 +59,19 @@ its exit codes. Some exits print no JSON, only a message on stderr: usage errors
 (including a bad `--review`, `--review-route` or budget value), a missing policy and a
 failure to set up its dependencies (such as `tasks` or `pi` not found on `PATH`) exit 2,
 and an unexpected error exits 1. SIGINT or SIGTERM cancels the attempt; a second signal
-exits 130 at once, with no JSON. `band recover` prints one JSON line per unfinished attempt (`id`, `case`, `ended`,
-and `skipped`, `retry`, `error` or `issues`) and exits 1 if any has an `error`.
+exits 130 at once, with no JSON.
+
+`band recover` prints one JSON line per attempt it takes up (`id`, `case`, `ended`, and
+`skipped`, `retry`, `error`, `settlement` or `issues`). It exits 1 if any line has an
+`error` or an issue whose `check` is `admission-held`, else 0. `admission-held` means the
+attempt's reservation still holds execution or review capacity after recovery, because
+Band could not confirm that its local processes ended or what it left on the source.
+Inspect those effects before admitting another attempt
+([recovery and locks](#recovery-and-locks)).
 
 ## Quiet-host holds
 
-A quiet-host hold (Relay's `docs/questions.md`,
+A quiet-host hold (Relay's `docs/holds.md`,
 "Launch admission") quiets the host so one named session can run alone. Band is an
 optional consumer: before a command starts work that competes for the host it asks
 `relay quiet-host enter <launch-id> --pid <band pid> --label <text>`, and once that
@@ -395,11 +402,18 @@ no record.
 | Stage | Checks |
 | --- | --- |
 | Admission | `option-unsupported`, `item-locked`, `request-input-unreadable`, `task-version`, `preparation` (task, policy or kind unreadable), `retry-consumed`, `retry-constraints-changed`, `source-changed`, `retry-selection-required`, `retry-selection-unknown`, `review-capacity`, `review-capacity-unknown`, `unfinished-attempt`, `attempt-locked`, `destination-unavailable`, `destination-changed`, and the other issues in [attempt resolution](attempt-resolution.md) |
-| Grant | `project-not-eligible`, `kind-not-granted`, `model-not-granted`, `document-route-not-local`, `tools-not-granted`, `budget-not-granted`, `no-reviewer-of-another-family`, `retry-kind-unavailable`, `retry-kind-changed`, `retry-tools-changed` |
+| Grant | `project-not-eligible`, `kind-not-granted`, `model-not-granted`, `document-route-not-local`, `tools-not-granted`, `budget-not-granted`, `no-reviewer-of-another-family`, `review-route-not-granted` (an unknown alias, no disclosure grant for the project, a model outside the kind's list, or no matching metered reviewer), `retry-kind-unavailable`, `retry-kind-changed`, `retry-tools-changed`, and for a retry of a named route `review-route-pin-changed` |
 | Preflight | `global-instructions`, `credential`, `pi-version`, `capability-fact`, the five `local-*` checks, `scope-probe` |
+| Named review route | `review-route-input-unreadable`, `review-route-input-invalid`, `review-route-pin-changed`, `review-runtime-mismatch` (the recipe, executable, payload, version, platform, model or build evidence differs from the qualified one, or the runtime could not be observed), `review-capability-missing`, `review-limit-not-enforceable`, `review-auth-mismatch`, `included-funding-unverified`, `review-allowance-exhausted` |
 | Eligibility and bases | `uses-flows`, `in-flows-trial`, `no-gate-recipe`, `gate-dry-run-failed`, `gate-starts-own-scope`, `not-ready`, `base-unresolved`, `base-not-on-default-branch`, `base-ancestry-failed`, and for a retry `retry-base-invalid`, `retry-base-mismatch`, `fix-predecessor-invalid`, `fix-base-mismatch`, `fix-tree-mismatch` |
 | Document freeze | `curation-input-missing`, `curation-input-invalid`, `curation-input-unreadable`, `curation-input-changed`, `curation-input-too-large`, `worker-prompt-too-large`, `review-prompt-too-large` ([proposals](proposals.md#failures)) |
 | Before the claim | `not-ready` (no longer ready, or an open halt), `policy-changed`, `source-unavailable`, `claim` |
+
+The named review route checks run in preflight and again just before the claim, where
+they refuse. They run once more after the claim, where a failure reconciles the task
+([claim and worktree](#claim-and-worktree)), and before the review starts, where it
+fails the review. A `document-revision/1` kind has further admission and grant refusals
+([proposals](proposals.md#failures)).
 
 Interruption: a killed `band run` leaves its attempt unfinished; no session resumes.
 The next `band recover`, or `band run` of that task, ends it `interrupted`.
