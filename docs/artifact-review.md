@@ -3,9 +3,8 @@
 Type: protocol, data model; document types 1. This covers `band artifact-review`: how a controller
 submits a frozen artifact for review, what binds the request to its authority, what
 inspection returns, how permits, acknowledgment and cancellation settle it, and the
-command's exit codes. It also outlines what an attempt keeps: its events in the admission
-journal, its log and its output store; the types in `src/admission/artifact-review.ts`
-hold the journal events' exact fields. The protocol, the attempt log and the output store
+command's exit codes. It also covers what an attempt keeps: its events in the admission
+journal, its log and its output store. The protocol, the attempt log and the output store
 are currently unversioned; the admission journal accepts entry version (`v`) 1 only.
 Participants: the Flows controller (the source, which owns the verdict and publication),
 Band, and the reviewers it starts, one lead and an optional specialist.
@@ -83,6 +82,8 @@ key before deciding what to do next.
 
 ## Attended artifact review attempts
 
+### Journal events
+
 The admission journal records `artifact-review` events under the source
 dispatch key. Admission pins the full request and authority digests,
 participant order and exact route digests before any participant starts.
@@ -95,11 +96,51 @@ A cancelled-before-admission event fences a bound key in the same journal withou
 allocating an attempt or holding capacity. Its namespace and journal sequence
 identify the terminal stop for source recovery.
 
+Each journal line is one entry: `v` (1), `seq`, `prev` (the previous entry's checksum),
+`event` and `checksum`. An artifact review's `event` has `type: "artifact-review"`, `key`
+(the dispatch key) and `action`, whose `type` is one of:
+
+| Action | Other fields | When |
+| --- | --- | --- |
+| `admitted` | `binding` (below), `reviewIds` (attempts awaiting review that the submitter supplied, counted against the review cap beside the journal's own holds; `band artifact-review` supplies none, so it is empty) | first submission of a key |
+| `cancelled-before-admission` | `bindingDigest` | `cancel` of an absent key |
+| `launch` | `slot` | before a participant starts |
+| `native` | `slot`, `native` | its native session is observed |
+| `completed` | `slot`, `completion` | its processes are confirmed drained |
+| `stop` | `reason`: `cancelled`, `deadline`, `revoked` (the authority is gone or changed) or `participant-failed` | the attempt stops, once |
+| `drained` | `digest` of the drain evidence | after a stop, a participant without a completion is confirmed gone |
+| `publishing` | `outputDigest` | `permit` is granted |
+| `acknowledged` | `permit`, `publication` | `ack` is accepted |
+
+| Value | Fields |
+| --- | --- |
+| `slot` | `lead` or `testEvidenceSpecialist` |
+| `binding` | `attempt`, `source` (task id), `requestDigest`, `bindingDigest`, `authorityRef`, `authorityDigest`, `deadlineMs`, `input`, and `participants[]` in launch order, each `slot`, `route` and `effort` (`medium` or `high`) |
+| `input` | `tree`, `base`, `packetDigest`, `roleDigest`, `rubricDigest`, `flowRev`, `kindRev`, `invocation`, `assignmentRef` (or null) |
+| `route` | `name`, `harness`, `model`, `digest`, `maxChargeMicros` |
+| `native` | `session`, `model`, `effort` (observed, or null) |
+| `completion` | `exit`, `usage`, `readPaths`, `outputDigest` (null when the output was not usable), `specialistDigest` (the specialist report the lead was given, or null) |
+| `permit` | `namespace`, `sequence` (of the `publishing` entry), `key`, `attempt`, `bindingDigest`, `lead` (its `native`), `outputDigest` |
+| `publication` | `outcome` (`published` or `refused`), `receiptDigest` |
+
+### Attempt log and output
+
 The attempt log and mode-0400 output bytes live under
 `artifact-attempts/<attempt-id>/` next to the code attempt store. Inspect
 verifies handoff bytes against the journal. Native errors and late output
 remain available as local attempt evidence. An uncertain launch is held
 for drain, and an unresolved permit is held for source reconciliation.
+
+`events.jsonl` follows the [attempt log's format](attempt-record.md#event-log), `type` and
+`at` included, with these events:
+
+| Event | Fields |
+| --- | --- |
+| `created` | `item` (`source: "artifact-review"`, `ref` the source task id), `dispatchKey`, `bindingDigest`, `runner` ([shared values](attempt-record.md#shared-values)) |
+| `state` | `state: "preparing"` |
+| `artifact-participant-result` | `slot`, `native` (or null), `reads` (the paths it read), `exit`, `usage`, `outputDigest` (of the sealed output, usable or not; null without any), `drained` |
+| `artifact-review-interrupted` | `detail`: why the attempt stopped before a usable handoff |
+| `torn-tail-dropped` | `text`: the unfinished last line that `cancel` removed |
 
 ## Offline fixture
 

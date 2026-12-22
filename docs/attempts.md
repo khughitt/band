@@ -36,8 +36,8 @@ band recover
 ```
 
 - `--kind` names the kind file (default `code-xs`); `--model` another granted worker.
-- `band resume <attempt-id>` reconciles a `document-revision/1` clarification question, reacquires the fenced Tasks claim after a validated Relay answer, and runs round 2 ([proposals](proposals.md#revision-and-clarification)).
-- `band cancel <attempt-id>` fences cancellation in the admission journal before stopping any owned scope of a `document-revision/1` attempt, reporting `requested`, `acknowledged` and `stopped` separately.
+- `band resume <attempt-id>` reconciles a `document-revision/1` clarification question, reacquires the fenced Tasks claim after a validated Relay answer, and runs round 2 ([proposals](proposals.md#revision-and-clarification), [exits](#resume-and-cancel-exits)).
+- `band cancel <attempt-id>` fences cancellation in the admission journal before stopping any owned scope of a `document-revision/1` attempt, reporting `requested`, `acknowledged` and `stopped` separately ([exits](#resume-and-cancel-exits)).
 - `--base <rev>` starts the worktree at a commit on the default branch instead of its
   tip (not starting with `-`); review covers the change from that commit.
 - `--review any-change` reviews any change whose checks ran to an exit or their
@@ -68,6 +68,47 @@ attempt's reservation still holds execution or review capacity after recovery, b
 Band could not confirm that its local processes ended or what it left on the source.
 Inspect those effects before admitting another attempt
 ([recovery and locks](#recovery-and-locks)).
+
+### Resume and cancel exits
+
+`band resume` and `band cancel` each print one JSON object with a `status`; read it with
+the exit code, since exit 0 also covers an attempt that still waits. `check` names a
+refusal where there is one and `detail` explains it. An unexpected error outside the
+cases below prints `band: <message>` on stderr, no JSON, and exits 1; for `band cancel`
+that includes a policy it cannot load and an admission journal it cannot open.
+
+`band resume` adds `launch` once [launch admission](#quiet-host-holds) let it start:
+
+| `status` | Exit | When |
+| --- | --- | --- |
+| `held` | 7 | a quiet-host hold withheld the launch |
+| `refused` | 2 | an invalid id or argument count (`invalid-input`), a launch refusal (`quiet-host`), no policy file (`policy-missing`), an attempt that is missing, malformed or not `document-revision/1` (`detail` only), a lock held elsewhere (`item-locked`, `attempt-locked`), `admission-unconfigured`, `admission-mismatch`, `kind-changed`, no question to resume (`not-waiting`), round 2 already entered (`already-resumed`), `pi-version-changed`, or a failed recheck of the policy, grant, request, question, answer or task (such as `policy-changed`, `grant-changed`, `request-changed`, `foreign-owner`, `park-mismatch`, `resume-claim-refused`) |
+| `ended` | 0 | the attempt had already ended; the output repeats its recorded `ended`, `detail`, `verdict`, `selectedSubject`, `selectedRound` and `reportPath` |
+| `waiting` | 0 | the question is unanswered: `questionId`, `round`, `deadlineMs`, `executionHeld`, `reviewHeld`, `cancelCommand` |
+| `error` | 1 | the log has a torn tail (`attempt-evidence-torn`) or `relay` cannot be found (`question-route-unavailable`) |
+| `unfinished` | 1 | Relay or the claim could not be confirmed (`relay-unavailable`, `relay-publish-uncertain`, `resume-claim-publication-unknown`), the closed question's cleanup is unconfirmed (`cleanupComplete: false`; run it again), or an unexpected error |
+| `unfinished` | 4 or 5 | a write to the task failed, or stopping units failed after the park |
+| `closed` | 0 | the question closed without an answer band could use, one read after the cutoff included: `ended: "completed"`, with the `reason` |
+| `closed` | 130 | a signal, or a cancellation journaled earlier, closed it: `ended: "cancelled"` |
+| `closed` | 4 | the question closed, but the attempt no longer holds the task (`conflict: "foreign-owner"`); the attempt ended `interrupted` and nothing was written to the task |
+| `completed`, `limit`, `runtime-failed`, `cancelled` | 0; `cancelled` 130 | round 2 ran; `status` and `ended` are the [end reason](attempt-record.md#end-reasons) |
+| `cancelled` | 130 | a signal arrived during launch admission; there is no `ended`, and the attempt is unchanged |
+
+`band cancel` adds `requested`, `acknowledged` (the journal holds the cancellation) and
+`stopped` (its units are stopped) to every status but `refused`:
+
+| `status` | Exit | When |
+| --- | --- | --- |
+| `refused` | 2 | `invalid-input`, `policy-missing`, an attempt that is missing, malformed or not `document-revision/1` (`detail` only), `admission-unconfigured`, `admission-mismatch` |
+| `ended` | 0 | the attempt had already ended; its recorded disposition, as above |
+| `cancel-unconfirmed` | 1 | the journal entry could not be confirmed, so nothing was stopped |
+| `cancel-fenced` | 0 | another process holds the item or attempt lock (`ownerActive: true`); the units are stopped, and that owner or recovery finishes the attempt |
+| `stop-ambiguous` | 1 | the units could not be confirmed stopped |
+| `cleanup-uncertain` | 1 | `relay` cannot be found, or closing the question is unconfirmed (`cleanupComplete: false`) |
+| `unfinished` | 1 | reconciling the question or recovering the attempt failed, or an unexpected error |
+| `unfinished` | 4 or 5 | a write to the task failed, or stopping units failed after the park |
+| `closed` | 4 | the question closed, but the attempt no longer holds the task (`conflict: "foreign-owner"`); `ended: "interrupted"`, and nothing was written to the task |
+| `cancelled` | 0 | an open question was closed and the task parked (`ended: "cancelled"`); with no open question, recovery finished the attempt and `ended` is the reason it wrote (`interrupted`, `report-failed`), or null when it skipped the attempt |
 
 ## Quiet-host holds
 
@@ -402,7 +443,7 @@ no record.
 | Stage | Checks |
 | --- | --- |
 | Admission | `option-unsupported`, `item-locked`, `request-input-unreadable`, `task-version`, `preparation` (task, policy or kind unreadable), `retry-consumed`, `retry-constraints-changed`, `source-changed`, `retry-selection-required`, `retry-selection-unknown`, `review-capacity`, `review-capacity-unknown`, `unfinished-attempt`, `attempt-locked`, `destination-unavailable`, `destination-changed`, and the other issues in [attempt resolution](attempt-resolution.md) |
-| Grant | `project-not-eligible`, `kind-not-granted`, `model-not-granted`, `document-route-not-local`, `tools-not-granted`, `budget-not-granted`, `no-reviewer-of-another-family`, `review-route-not-granted` (an unknown alias, no disclosure grant for the project, a model outside the kind's list, or no matching metered reviewer), `retry-kind-unavailable`, `retry-kind-changed`, `retry-tools-changed`, and for a retry of a named route `review-route-pin-changed` |
+| Grant | `project-not-eligible`, `kind-not-granted`, `model-not-granted`, `document-route-not-local`, `tools-not-granted`, `budget-not-granted`, `no-reviewer-of-another-family`, `review-route-not-granted` (an unknown alias, no disclosure grant for the project, a model outside the kind's list, or no matching metered reviewer), `retry-kind-unavailable`, `retry-kind-changed`, `retry-tools-changed`, and for a retry of a named route `review-route-pin-changed` and `retry-constraints-changed` (the route or its budgets no longer match the retry grant). For `document-revision/1` see [proposals](proposals.md#failures) |
 | Preflight | `global-instructions`, `credential`, `pi-version`, `capability-fact`, the five `local-*` checks, `scope-probe` |
 | Named review route | `review-route-input-unreadable`, `review-route-input-invalid`, `review-route-pin-changed`, `review-runtime-mismatch` (the recipe, executable, payload, version, platform, model or build evidence differs from the qualified one, or the runtime could not be observed), `review-capability-missing`, `review-limit-not-enforceable`, `review-auth-mismatch`, `included-funding-unverified`, `review-allowance-exhausted` |
 | Eligibility and bases | `uses-flows`, `in-flows-trial`, `no-gate-recipe`, `gate-dry-run-failed`, `gate-starts-own-scope`, `not-ready`, `base-unresolved`, `base-not-on-default-branch`, `base-ancestry-failed`, and for a retry `retry-base-invalid`, `retry-base-mismatch`, `fix-predecessor-invalid`, `fix-base-mismatch`, `fix-tree-mismatch` |
