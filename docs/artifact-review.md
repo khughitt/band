@@ -70,12 +70,14 @@ Each command prints one JSON object and exits 0, with these exceptions:
 
 | Case | Output | Exit |
 | --- | --- | --- |
-| A refused or malformed request, wrong arguments included | `{"status": "refused", "detail": "<message>"}` | 2 |
+| A refused or malformed request, wrong arguments included, or any failure while handling one | `{"status": "refused", "detail": "<message>"}` | 2 |
 | `submit` of an attempt that is stopped without a permit, a repeated submission included | the attempt as `inspect` returns it, with `status` `stopped`, or `draining` while a participant may still run | 2 |
 | Setup fails before the request is read, such as a missing policy file or admission namespace | no JSON; `band: <message>` on stderr | 1 |
 
 `inspect` and `cancel` exit 0 for a stopped attempt, and `submit` exits 0 when it
 returns a `cancelled-before-admission` receipt, so read `status` as well as the exit code.
+A `refused` result can follow a stop that the journal already recorded: `inspect` the
+key before deciding what to do next.
 
 ## Offline fixture
 

@@ -158,8 +158,8 @@ band resolve inspect demo-012abc --action code-xs   # current judgments, retry g
 ```
 
 `band run` prints one JSON object (`attemptId`, `ended`, `verdict`, `reportPath`,
-`detail`, `exitCode`, `recovered`); `band recover` prints one JSON line per unfinished
-attempt. An attempt is supervised:
+`detail`, `exitCode`, `recovered`); `band recover` prints one JSON line per attempt it
+takes up: unfinished, or ended with capacity still held. An attempt is supervised:
 
 - It claims the task, works in `.worktrees/band-<short id>`, and runs the project's gate.
 - A model of another family reviews the result.

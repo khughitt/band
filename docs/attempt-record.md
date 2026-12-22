@@ -37,6 +37,7 @@ unset); `<id>` is a ULID, its last eight characters in lower case the short id.
 | `input.json`, `proposal.json`, `proposal.md`, `worker-reply.md` | a single-pass document kind's sealed frozen input, sealed proposal, its rendering and the worker's raw reply ([proposals](proposals.md)); a `document-revision/1` attempt keeps one `input.json` and round-indexed `proposal-<n>.json`, `proposal-<n>.md` and `worker-reply-<n>.md` (`n` in `1`, `2`) |
 | `work/`, `review-work/` | a document kind's empty session directories (`work-<n>/`, `review-work-<n>/`, `agent-<n>/`, `review-agent-<n>/`, `sessions/worker-<n>`, `sessions/review-<n>` on `document-revision/1`) |
 | `shim/`, `gh-empty/` | the read-only `tasks` shim and the empty `GH_CONFIG_DIR` |
+| `question-<question-id>.json` | on `document-revision/1`, the question message band hands to `relay inbox ask` |
 | `question-state.json` | on `document-revision/1`, the `band.question` pending/settled state for round 1's optional clarification |
 
 ## Offline development attempts
