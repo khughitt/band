@@ -2,8 +2,8 @@
 
 Type: protocol; document types 1. This covers `band development`: a supervised run of
 one offline development attempt under Autonomy's confinement, a delegated start under
-an operator-issued grant, and how each is inspected, cancelled, reconciled and
-declined, with the exits of every command. The protocol is currently unversioned; it
+an operator-issued grant, how each is inspected, cancelled and declined, and how a
+delegated attempt is reconciled, with the exits of every command. The protocol is currently unversioned; it
 uses Autonomy's v2 development run. Participants: the operator, Band, Autonomy (its
 supervisor, receipts and delegation issuer), the actor it confines, and Relay for
 launch admission. The [attempt record](attempt-record.md#offline-development-attempts)
