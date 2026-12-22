@@ -4,13 +4,13 @@ Type: data model; document types 1. This covers what band keeps for one attempt:
 directory, the `events.jsonl` log with every event type band appends and each field,
 the states and end reasons derived from it (with `band run`'s exit codes), the artifact
 manifest, the provider configuration and local endpoint snapshots that events carry, and
-what a named review route and the offline review cards record. It also covers the
-separate stores and events of supervised and delegated offline development attempts and
-of attended artifact review attempts.
+what a named review route and the offline review cards record.
 The event log is currently unversioned: no event carries a schema version. The artifact
-manifest accepts `schema` 1 only. [Attempts](attempts.md),
-[offline development](development.md) and [attended artifact review](artifact-review.md)
-describe the protocols that write these events; [policy and grants](policy.md) the recorded grant;
+manifest accepts `schema` 1 only. [Attempts](attempts.md)
+describes the protocol that writes these events. Two other kinds of attempt keep their own
+stores and events: [offline development](development.md#offline-development-attempts) and
+[attended artifact review](artifact-review.md#attended-artifact-review-attempts).
+[Policy and grants](policy.md) describes the recorded grant;
 [resolution records](resolution-records.md#decision-schema) the decision schema; [review](review.md) the
 reviewer's findings; [local models](local-models.md) the qualification behind a local
 snapshot. Fields marked *diagnostic* explain a run but no band reader decides on them.
@@ -39,100 +39,6 @@ unset); `<id>` is a ULID, its last eight characters in lower case the short id.
 | `shim/`, `gh-empty/` | the read-only `tasks` shim and the empty `GH_CONFIG_DIR` |
 | `question-<question-id>.json` | on `document-revision/1`, the question message band hands to `relay inbox ask` |
 | `question-state.json` | on `document-revision/1`, the `band.question` pending/settled state for round 1's optional clarification |
-
-## Offline development attempts
-
-A `band development run` attempt uses
-`$XDG_STATE_HOME/band/development-attempts/<id>/` (under
-`$HOME/.local/state` by default) and the same fsynced append-only event log.
-The lock covers launch, terminal recording and a single local judgment.
-Autonomy writes receipts under `state/verifiably-autonomy/runs/<run-id>/`
-and scratch under `cache/verifiably-autonomy/scratch/<run-id>/`. Both are
-inside the Band attempt. The bounded `autonomy-stderr.log` is diagnostic.
-
-| Event | Development fields |
-| --- | --- |
-| `created` | `mode: "development"`, canonical `request` (executable, repository, base, deadline and fixture mode), `runner` |
-| `autonomy-run` | `runId` from the private protected allocation |
-| `cancellation-requested` | `cause` of `operator` or `supervision-timeout` |
-| `autonomy-disposition` | `runId`, `disposition`, `dispositionSha256`, `grantSha256`, `candidateSha256`. Digests cover exact file bytes. Grant and candidate digests can be null as defined by the producer. |
-| `development-diagnostic` | bounded diagnostic `detail`, independent of the eligibility check |
-| `ended` | `reason` of `settled`, `refused`, `cancelled` or `unverifiable`, `supervisorExit` and `detail` |
-| `development-declined` | `runId` and `candidateSha256` of the declined receipt |
-
-A delegated attempt (`band development run --delegation`) adds these events and
-fields; a supervised log carries none of them and replays as before.
-
-| Event | Delegated fields | Written |
-| --- | --- | --- |
-| `created` | `request` gains `delegation: { id, grantDigest, attempt }` and `actor`, the granted argv | As above; the line is at most 256 KiB |
-| `delegation-pin` | `outcome` (`pinned`, `refused`, `conflict`), `detail`, `report` (report facts or null) | Once, before any spawn |
-| `launching` | none | Once, durable, immediately before the spawn |
-| `autonomy-supervisor` | `pid`, `startTicks`, `bootId`, `host` | Once, immediately after the spawn |
-| `supervisor-observed` | `supervisorExit`, `escalated`, `failure` | Once, after the supervisor is reaped (or failed to spawn) and before settling; once written, recovery treats the supervisor as gone |
-| `autonomy-run` | `runId` | The first time Band verifies the run header |
-| `delegation-start` | `report` (facts with this attempt's row) | Once: the first pinned-grant row seen while the log has no `autonomy-run` |
-| `delegation-report` | `report` (facts or null), `unavailable` (string or null) | A report after which the attempt stays unfinished; only when it differs from the last, at most 32 |
-| `ended` | `reason` adds `not-allocated`; adds `start` (`unused`, `consumed`, `conflict`) and `report` | Once, with the report the ending relied on |
-
-Report facts are `{ sha256, grantDigest, storage: { path, device, inode }, closed,
-startsLeft, start }`, where `start` is null or `{ run, allocated, outcome,
-dispositionSha256, leftover }`; `sha256` covers the issuer's exact reply bytes.
-They never hold the grant body and serialize to at most 48 KiB. The pinned store
-is the `storage` of the `pinned` `delegation-pin`. `autonomy-run` is header proof
-and `delegation-start` issuer proof that a start was consumed: either keeps
-`start` consumed for good. Every delegated event other than `created` is at most
-64 KiB with any detail cut to 1,024 bytes, so a log holds `created` and at most
-45 other events, under 4 MiB and inside the reader's 8 MiB bound. A delegated log
-never carries `development-diagnostic`.
-
-The audit enforces what each event needs before it: `delegation-pin` before
-`launching`, and `launching` only after a `pinned` check; `launching` before the
-supervisor, run, report and disposition events; `supervisor-observed` after
-`launching` (a supervisor that could not be spawned has no `autonomy-supervisor`);
-`autonomy-disposition` after `autonomy-run`.
-`autonomy-run` may come before or after `supervisor-observed`, `delegation-start`
-and any `delegation-report`. `refused` needs `unused`; `unused` is refused beside
-header or issuer proof; `not-allocated` needs `consumed` and no disposition; a run
-with no disposition ends only `not-allocated`, `unverifiable` or `cancelled`; and
-`settled` needs a disposition and either the agreeing supervisor exit or a null
-exit with `report` holding a row equal to the receipts' run, outcome and digest.
-
-The protected disposition and linked receipt bytes hold the Autonomy
-execution evidence. The receipt reader accepts Autonomy version 2 records
-only (`run.json`, `grant.json`, `candidate.json` and `disposition.json`),
-checks the pool byte and inode limits, `/sys/fs/cgroup` denial and boolean
-`containment_proven` (`true` for a clean candidate or an idle verdict), and
-requires `no_candidate_sha256`: a digest for `idle` (with a grant digest, no
-findings and a null candidate digest) and null for every other disposition.
-On the delegated
-path the reader requires `approval: "delegation"` with matching attempt ID,
-pinned grant digest and actor cgroup bounds. Band records its ending only
-after its supervisor observation settles. For a clean result it also checks
-the linked grant, walk, candidate and exact bundles, and reconstructs the
-recorded tip before recording a settled ending. The Band reader treats a
-torn log as unavailable and leaves the bytes intact. The task-backed attempt
-reader and recovery use their own store under `band/attempts/`.
-
-## Attended artifact review attempts
-
-The admission journal records `artifact-review` events under the source
-dispatch key. Admission pins the full request and authority digests,
-participant order and exact route digests before any participant starts.
-Each participant records launch intent, a native session observation, and
-completion evidence. The checksummed journal and the usual admission lock
-serialize launch, stop, publication permission and source acknowledgement.
-The permit identifies its namespace and sequence, the key and attempt,
-the binding and output digests, and the authenticated lead.
-A cancelled-before-admission event fences a bound key in the same journal without
-allocating an attempt or holding capacity. Its namespace and journal sequence
-identify the terminal stop for source recovery.
-
-The attempt log and mode-0400 output bytes live under
-`artifact-attempts/<attempt-id>/` next to the code attempt store. Inspect
-verifies handoff bytes against the journal. Native errors and late output
-remain available as local attempt evidence. An uncertain launch is held
-for drain, and an unresolved permit is held for source reconciliation.
 
 ## Event log
 

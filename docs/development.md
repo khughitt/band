@@ -1,13 +1,16 @@
 # Offline development
 
-Type: protocol; document types 1. This covers `band development`: a supervised run of
+Type: protocol, data model; document types 1. This covers `band development`: a supervised run of
 one offline development attempt under Autonomy's confinement, a delegated start under
 an operator-issued grant, how each is inspected, cancelled and declined, and how a
-delegated attempt is reconciled, with the exits of every command. The protocol is currently unversioned; it
-uses Autonomy's v2 development run. Participants: the operator, Band, Autonomy (its
-supervisor, receipts and delegation issuer), the actor it confines, and Relay for
-launch admission. The [attempt record](attempt-record.md#offline-development-attempts)
-is the data model of what an attempt keeps;
+delegated attempt is reconciled, with the exits of every command. It also covers what an
+attempt keeps: its store, its event log with every field, and the receipts the reader
+accepts. The protocol and the event log are currently unversioned; the protocol uses
+Autonomy's v2 development run, and the receipt reader accepts Autonomy version 2 records
+only. Participants: the operator, Band, Autonomy (its supervisor, receipts and delegation
+issuer), the actor it confines, and Relay for launch admission. The
+[attempt record](attempt-record.md#event-log) defines the log's line format, and the
+separate record of a `band run` attempt;
 [attempt resolution](attempt-resolution.md#supervised-development-decline) owns the
 decline; [attempts](attempts.md) is the separate protocol of `band run` and defines the
 quiet-host holds both share.
@@ -168,9 +171,84 @@ run, never reuses the attempt ID and never creates an attempt. A pass that ends
 nothing records at most one differing report observation, at most 32 in all, so
 an attempt checked many times can still settle and be inspected.
 
-## Records and tests
+## Offline development attempts
 
-[Attempt record](attempt-record.md#offline-development-attempts) describes
-the retained files. Band’s focused tests exercise the real CLI with a
+A `band development run` attempt uses
+`$XDG_STATE_HOME/band/development-attempts/<id>/` (under
+`$HOME/.local/state` by default) and the same fsynced append-only
+[event log](attempt-record.md#event-log) format as `band run`.
+The lock covers launch, terminal recording and a single local judgment.
+Autonomy writes receipts under `state/verifiably-autonomy/runs/<run-id>/`
+and scratch under `cache/verifiably-autonomy/scratch/<run-id>/`. Both are
+inside the Band attempt. The bounded `autonomy-stderr.log` is diagnostic.
+
+| Event | Development fields |
+| --- | --- |
+| `created` | `mode: "development"`, canonical `request` (executable, repository, base, deadline and fixture mode), [`runner`](attempt-record.md#shared-values) |
+| `state` | `state: "preparing"`, always the second event and the only `state` event |
+| `autonomy-run` | `runId` from the private protected allocation |
+| `cancellation-requested` | `cause` of `operator` or `supervision-timeout` |
+| `autonomy-disposition` | `runId`, `disposition`, `dispositionSha256`, `grantSha256`, `candidateSha256`. Digests cover exact file bytes. Grant and candidate digests can be null as defined by the producer. |
+| `development-diagnostic` | bounded diagnostic `detail`, independent of the eligibility check |
+| `ended` | `reason` of `settled`, `refused`, `cancelled` or `unverifiable`, `supervisorExit` and `detail` |
+| `development-declined` | `runId` and `candidateSha256` of the declined receipt |
+
+A delegated attempt (`band development run --delegation`) adds these events and
+fields; a supervised log carries none of them and replays as before.
+
+| Event | Delegated fields | Written |
+| --- | --- | --- |
+| `created` | `request` gains `delegation: { id, grantDigest, attempt }` and `actor`, the granted argv | As above; the line is at most 256 KiB |
+| `delegation-pin` | `outcome` (`pinned`, `refused`, `conflict`), `detail`, `report` (report facts or null) | Once, before any spawn |
+| `launching` | none | Once, durable, immediately before the spawn |
+| `autonomy-supervisor` | `pid`, `startTicks`, `bootId`, `host` | Once, immediately after the spawn |
+| `supervisor-observed` | `supervisorExit`, `escalated`, `failure` | Once, after the supervisor is reaped (or failed to spawn) and before settling; once written, recovery treats the supervisor as gone |
+| `autonomy-run` | `runId` | The first time Band verifies the run header |
+| `delegation-start` | `report` (facts with this attempt's row) | Once: the first pinned-grant row seen while the log has no `autonomy-run` |
+| `delegation-report` | `report` (facts or null), `unavailable` (string or null) | A report after which the attempt stays unfinished; only when it differs from the last, at most 32 |
+| `ended` | `reason` adds `not-allocated`; adds `start` (`unused`, `consumed`, `conflict`) and `report` | Once, with the report the ending relied on |
+
+Report facts are `{ sha256, grantDigest, storage: { path, device, inode }, closed,
+startsLeft, start }`, where `start` is null or `{ run, allocated, outcome,
+dispositionSha256, leftover }`; `sha256` covers the issuer's exact reply bytes.
+They never hold the grant body and serialize to at most 48 KiB. The pinned store
+is the `storage` of the `pinned` `delegation-pin`. `autonomy-run` is header proof
+and `delegation-start` issuer proof that a start was consumed: either keeps
+`start` consumed for good. Every delegated event other than `created` is at most
+64 KiB with any detail cut to 1,024 bytes, so a log holds `created` and at most
+45 other events, under 4 MiB and inside the reader's 8 MiB bound. A delegated log
+never carries `development-diagnostic`.
+
+The audit enforces what each event needs before it: `delegation-pin` before
+`launching`, and `launching` only after a `pinned` check; `launching` before the
+supervisor, run, report and disposition events; `supervisor-observed` after
+`launching` (a supervisor that could not be spawned has no `autonomy-supervisor`);
+`autonomy-disposition` after `autonomy-run`.
+`autonomy-run` may come before or after `supervisor-observed`, `delegation-start`
+and any `delegation-report`. `refused` needs `unused`; `unused` is refused beside
+header or issuer proof; `not-allocated` needs `consumed` and no disposition; a run
+with no disposition ends only `not-allocated`, `unverifiable` or `cancelled`; and
+`settled` needs a disposition and either the agreeing supervisor exit or a null
+exit with `report` holding a row equal to the receipts' run, outcome and digest.
+
+The protected disposition and linked receipt bytes hold the Autonomy
+execution evidence. The receipt reader accepts Autonomy version 2 records
+only (`run.json`, `grant.json`, `candidate.json` and `disposition.json`),
+checks the pool byte and inode limits, `/sys/fs/cgroup` denial and boolean
+`containment_proven` (`true` for a clean candidate or an idle verdict), and
+requires `no_candidate_sha256`: a digest for `idle` (with a grant digest, no
+findings and a null candidate digest) and null for every other disposition.
+On the delegated
+path the reader requires `approval: "delegation"` with matching attempt ID,
+pinned grant digest and actor cgroup bounds. Band records its ending only
+after its supervisor observation settles. For a clean result it also checks
+the linked grant, walk, candidate and exact bundles, and reconstructs the
+recorded tip before recording a settled ending. The Band reader treats a
+torn log as unavailable and leaves the bytes intact. The task-backed attempt
+reader and recovery use their own store under `band/attempts/`.
+
+## Tests
+
+Band’s focused tests exercise the real CLI with a
 controlled supervisor fixture and actual Git reconstruction. The separate
 offline Autonomy rehearsal verifies the full confined path.
