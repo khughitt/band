@@ -3,7 +3,10 @@
 Type: data model; document types 1. This covers what band keeps for one attempt: its
 directory, the `events.jsonl` log with every event type band appends and each field,
 the states and end reasons derived from it (with `band run`'s exit codes), the artifact
-manifest, and the provider configuration and local endpoint snapshots that events carry.
+manifest, the provider configuration and local endpoint snapshots that events carry, and
+what a named review route and the offline review cards record. It also covers the
+separate stores and events of supervised and delegated offline development attempts and
+of attended artifact review attempts.
 The event log is currently unversioned: no event carries a schema version. The artifact
 manifest accepts `schema` 1 only. [Attempts](attempts.md),
 [offline development](development.md) and [attended artifact review](artifact-review.md)
@@ -20,13 +23,17 @@ unset); `<id>` is a ULID, its last eight characters in lower case the short id.
 | Entry | Content |
 | --- | --- |
 | `events.jsonl` | the event log (below) |
+| `admission-evidence.jsonl` | the observations that released the attempt's reservation, appended when it settles ([admission and claim events](#admission-and-claim-events)) |
 | `lock` | the attempt lock (`flock`), held by the runner or by recovery |
 | `attempt-report.md` | the report for the person, rewritten by band and appended to by recovery |
 | `artifact-<uuid>.json` | one artifact manifest per capture |
 | `logs/` | `setup.log`, `baseline.log`, `checks-<n>.log` |
 | `sessions/worker`, `sessions/review` | pi's session files |
+| `worker-context.json` | the sealed Lore selection behind the worker's `AGENTS.md`, with the declared worker and the delivered file's digest; band writes it before starting pi for a change kind that asks for `global` ([`worker-context`](#session-events)) |
 | `agent/`, `review-agent/` | per-session pi agent directories (`models.json`, `auth.json`, the worker's `AGENTS.md`) |
 | `review-reply.md` | the reviewer's raw reply (`review-reply-1.md`, `review-reply-2.md` and `review-packet-1.md`, `review-packet-2.md` on `document-revision/1`) |
+| `review-request.md`, `review-snapshot.json`, `review-data/` | on a named review route, the sealed review packet, the index of the captured tree and its blobs under `files/`; band writes them while preparing the review ([named review routes](#named-review-routes)) |
+| `review-home/` | the private `HOME` of the session on an explicit Pi review route |
 | `input.json`, `proposal.json`, `proposal.md`, `worker-reply.md` | a single-pass document kind's sealed frozen input, sealed proposal, its rendering and the worker's raw reply ([proposals](proposals.md)); a `document-revision/1` attempt keeps one `input.json` and round-indexed `proposal-<n>.json`, `proposal-<n>.md` and `worker-reply-<n>.md` (`n` in `1`, `2`) |
 | `work/`, `review-work/` | a document kind's empty session directories (`work-<n>/`, `review-work-<n>/`, `agent-<n>/`, `review-agent-<n>/`, `sessions/worker-<n>`, `sessions/review-<n>` on `document-revision/1`) |
 | `shim/`, `gh-empty/` | the read-only `tasks` shim and the empty `GH_CONFIG_DIR` |

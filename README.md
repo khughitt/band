@@ -32,13 +32,21 @@ fixed Git fixture and verify its candidate for a local decline. `band run` can a
 carry one supervised curation proposal over frozen task records (`curation-proposal`
 single-pass, or `curation-revision` with one bounded critic-driven revision and
 optional clarification via `band resume` / `band cancel`), on no-secret local
-models only, for a person to judge; nothing applies it. Pi and the narrow task
-kinds are initial proving grounds;
+models only, for a person to judge; nothing applies it.
+
+Two commands serve other work sources. `band science-action` runs a governed science
+conversation for a caller that supplies the brief and the Autonomy allowance: Band starts
+each turn inside a fresh Autonomy envelope, and the science ledger owns every effect.
+`band artifact-review` takes a frozen implementation from the Flows controller for
+attended review. The installed command can inspect, cancel and settle recorded reviews,
+but it has no qualified participant runtime yet, so it refuses new submissions.
+
+Pi and the narrow task kinds are initial proving grounds;
 they do not define the project's eventual scope. Additional runtimes, general
 multi-agent flows, applying a proposal, scoping execution, automatic dispatch and
-science execution are not available. The implementation remains supervised: broader scope
-grants no unattended execution or integration authority, and each work source retains
-authority over completion.
+science tasks as a `band run` work source are not available. The implementation
+remains supervised: broader scope grants no unattended execution or integration
+authority, and each work source retains authority over completion.
 
 ## Install
 
@@ -112,6 +120,22 @@ A task-backed Pi attempt requires:
   `abort`, and `usage-reported` must include `tokens` and `cost`. Missing, unknown or
   stale facts refuse the attempt. hq owns installation, links and re-probing; its probes
   make model calls, so provision them separately with spending authority.
+
+The `curation-revision` kind also requires:
+
+- [Relay](https://github.com/khughitt/relay#install) on PATH, with its
+  [inbox service](https://github.com/khughitt/relay/blob/main/docs/runbooks/inbox-service.md)
+  running, to ask its clarification question. Band refuses with
+  `question-route-unavailable` when `relay inbox` is missing; it does not check that the
+  service is running.
+- A Tasks CLI with named decisions: `park` with `--decision`, `--decision-kind`,
+  `--decision-origin` and `--decision-text`, `decision answer --reply` and
+  `decision withdraw --reason`. Band refuses with `decision-support-unavailable` when any
+  is missing.
+- A policy that lists the kind in `document_kinds` and has a
+  `[sources.tasks.revision.curation-revision]` table with a `question_route`, and two
+  no-secret [local models](docs/local-models.md) of different families. See
+  [Proposals](docs/proposals.md#kind-and-grant).
 
 The Pi path requires a policy and readable worker and reviewer credentials. See
 Configuration. The offline development path uses an explicit Autonomy development
@@ -200,7 +224,7 @@ or `incomplete` verdict fails it.
 
 - `bin/band` — the launcher.
 - `src/` — band's TypeScript sources, run directly by Node ≥ 26; `src/runtime/pi-rpc.ts` owns the pi RPC client.
-- `kinds/` — reviewed requests for tools, models and budgets; `kinds/code-xs.toml` is the direct extra-small task kind, `kinds/curation-proposal.toml` the single-pass curation proposal kind, and `kinds/curation-revision.toml` the bounded two-round curation revision kind.
+- `kinds/` — reviewed requests for tools, models and budgets; `kinds/code-xs.toml` is the direct extra-small task kind, `kinds/curation-proposal.toml` the single-pass curation proposal kind, `kinds/curation-revision.toml` the bounded two-round curation revision kind, and `kinds/artifact-review.toml` the attended Flows implementation review.
 - `rubrics/` — review instructions; `rubrics/code-review.md` judges outcome, proof and architecture, `rubrics/curation-review.md` a curation proposal.
 - `scripts/` — operator tools: `just smoke`'s scratch attempt, the supervised local-model proof, the offline review-card driver, the Hyper provider definition, the local context-comparison helper, and the pre-push lineage guard.
 - `tests/` — vitest suites, one per module; `tests/fixtures/fake-pi` runs the scripted RPC fixture in `tests/fixtures/fake-pi.ts`.
@@ -222,7 +246,7 @@ In reading order:
 - [Proposals](docs/proposals.md) — an attempt whose result is a reviewed proposal: the frozen input, the reply contract, validation, the document subject, review binding, judgments and limits.
 - [Attempt resolution](docs/attempt-resolution.md) — what follows an ended attempt: `band resolve`, retry, integration, capacity and retention.
 - [Resolution records](docs/resolution-records.md) — the decisions, observation inputs, source notes and report that resolution reads and writes.
-- [Conversations](docs/conversations.md) — a pi-durable conversation that yields on a question and resumes from its answer, directly or in a fresh envelope.
+- [Conversations](docs/conversations.md) — a pi-durable conversation that yields on a question and resumes from its answer, directly or in a fresh envelope, and `band science-action`, which runs governed science conversations.
 - [Local models](docs/local-models.md) — granting a no-secret loopback model, its qualification and checks, and the proof driver.
 
 ## License

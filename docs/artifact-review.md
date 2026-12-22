@@ -2,9 +2,9 @@
 
 Type: protocol; document types 1. This covers `band artifact-review`: how a controller
 submits a frozen artifact for review, what binds the request to its authority, what
-inspection returns, and how permits, acknowledgment and cancellation settle it. The
-protocol is currently unversioned. Participants: the Flows controller (the source,
-which owns the verdict and publication), Band, and the reviewers it starts, one lead
+inspection returns, how permits, acknowledgment and cancellation settle it, and the
+command's exit codes. The protocol is currently unversioned. Participants: the Flows
+controller (the source, which owns the verdict and publication), Band, and the reviewers it starts, one lead
 and an optional specialist. [Policy and grants](policy.md#attended-artifact-review)
 defines the authority file; the
 [attempt record](attempt-record.md#attended-artifact-review-attempts) is the data model
@@ -65,6 +65,17 @@ to `ack`. Exact repeats recover the same decision. A transient source
 error leaves the permit unresolved. After interrupted cleanup, repeat
 `cancel` to reconcile drain; the journal keeps execution liability
 until the participant's exit or drain is confirmed.
+
+Each command prints one JSON object and exits 0, with these exceptions:
+
+| Case | Output | Exit |
+| --- | --- | --- |
+| A refused or malformed request, wrong arguments included | `{"status": "refused", "detail": "<message>"}` | 2 |
+| `submit` of an attempt that is stopped without a permit, a repeated submission included | the attempt as `inspect` returns it, with `status` `stopped`, or `draining` while a participant may still run | 2 |
+| Setup fails before the request is read, such as a missing policy file or admission namespace | no JSON; `band: <message>` on stderr | 1 |
+
+`inspect` and `cancel` exit 0 for a stopped attempt, and `submit` exits 0 when it
+returns a `cancelled-before-admission` receipt, so read `status` as well as the exit code.
 
 ## Offline fixture
 

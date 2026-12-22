@@ -39,7 +39,7 @@ export interface LaunchDeps {
 }
 
 const ENTER_TIMEOUT_MS = 15_000;
-/** Relay accepts a label of 1-256 bytes with no control characters (Relay docs/questions.md, Launch admission). */
+/** Relay accepts a label of 1-256 bytes with no control characters (Relay docs/holds.md, Launch admission). */
 const LABEL_BYTES = 256;
 const LEAVE_TIMEOUT_MS = 15_000;
 const EXITS: Record<string, number> = { admitted: 0, held: 3, unknown: 5, refused: 1, ended: 1, cancelled: 4 };
