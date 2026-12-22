@@ -32,7 +32,7 @@ Everything sits under `[sources.tasks]`:
 | --- | --- |
 | `projects` | Required list of tasks project prefixes band may work in. |
 | `document_kinds` | Optional list of document kind names granted; absent means none. See [Grants](#grants). |
-| `revision.<kind>` | Optional per-kind operator ceiling table for `document-revision/1` kinds (`max_launches`, `tokens`, `wall_seconds` as positive safe integers, plus `question_route` when consultation is enabled). |
+| `revision.<kind>` | Optional per-kind operator ceiling table for `document-revision/1` kinds (`max_launches`, `tokens`, `wall_seconds` as positive safe integers, plus an optional `question_route`, a Relay route name of letters, digits, `_`, `:` and `-`); any other key is refused. The policy loads without the table, but a `document-revision/1` kind cannot run without its own (`revision-not-granted`), and one that consults also needs `question_route` (`question-route-not-granted`). |
 | `tools` | Required list of pi tool names a kind may be granted. |
 | `unattended` | Required; must be `false`. |
 | `ceilings` | Required table: worker ceilings `usd`, `tokens`, `wall_seconds`, each finite and positive. The loader accepts any of them missing, but every kind requires `tokens` and `wall_seconds`, so without those two every attempt refuses `budget-not-granted`. |
@@ -41,6 +41,7 @@ Everything sits under `[sources.tasks]`:
 | `dispatch.review_cap` | Required for supervised runs. Nonnegative integer count of attempts. See [Review capacity](#review-capacity). |
 | `dispatch.admission` | Host-local capacity and namespace binding, required for supervised runs. See [Review capacity](#review-capacity). |
 | `review_routes.<name>` | Optional pinned named review selection. See [Named review routes](#named-review-routes). |
+| `review_disclosure` | Optional table: a configured route alias to a non-empty list of distinct prefixes from `projects`; anything else is refused at load. A route cannot be used for a project it does not list. See [Named review routes](#named-review-routes). |
 | `workers`, `reviewers` | Required non-empty arrays of model tables (below). |
 | `providers.<id>` | Optional custom pi providers; see [Providers](#providers). |
 | `project_env.<project>` | Optional table of variables for that project's work environment: a string sets the value, `true` passes band's own value through when it is set. |
@@ -68,6 +69,12 @@ the diff); `curation-proposal` and `curation-revision` are `document` kinds (rev
 proposals in the attempt directory, [proposals](proposals.md)).
 `kinds/artifact-review.toml` defines the attended Flows review's default
 lead and is read by `band artifact-review`.
+
+The loader refuses a key it does not know at the top level of a task kind
+(`kind.<key>: unexpected field`) and in `[flow]`, `[team]` (a participant `[flow]` does not
+bind), `[team.<name>]`, its `role` and `model`, and `[review]`. It ignores one in
+`[team.<name>.budget]`, `[review.budget]`, `[input]` and `[checks]`, so a misspelled
+optional key there goes unreported.
 
 | Key | Meaning and allowed values |
 | --- | --- |
@@ -103,7 +110,9 @@ attempt. The scripted fixtures have a zero cash bound.
 
 `band run` computes the grant from the kind, its command-line overrides and the
 policy, in this order; each refusal ends the attempt `refused-at-start` with the check
-named:
+named. The steps describe a `single-pass/1` kind with its default reviewer;
+[`document-revision/1`](#document-revision-grants) and
+[named review routes](#named-route-grants) depart from them as stated below.
 
 1. The task's project is in `projects`, else `project-not-eligible`. A document kind
    must be listed in `document_kinds`, else `kind-not-granted`.
@@ -121,7 +130,7 @@ named:
    Pi reviewers require all three review dimensions. Checks get the lower of the two
    `wall_seconds`; a document kind is granted 0, since it runs none.
    Each ceiling below its request adds a narrowing (`budget.usd: requested 2, granted 1`).
-6. By default the reviewer is the first of the kind's `review.models` (or of `reviewers`) that
+6. The reviewer is the first of the kind's `review.models` (or of `reviewers`) that
    `reviewers` lists and whose family differs from the worker's, else
    `no-reviewer-of-another-family`. For a document kind only no-secret local reviewers
    with a granted provider are candidates; none is `document-route-not-local`.
@@ -133,6 +142,46 @@ one with `retry-kind-unavailable`, and constraints naming tools the kind lacks w
 `retry-tools-changed`. A retry of a document kind refuses `retry-unsupported`.
 `--base` and `--review` are requests about the source and the review, not part of the
 grant; a document kind refuses them with `option-unsupported`.
+
+### Document revision grants
+
+A `document-revision/1` kind passes steps 1 to 5, with these differences:
+
+- The review budget is the request of `[team.<reviewer>.budget]` under
+  `review_ceilings`, all three dimensions required.
+- The reviewer is chosen as in step 6 from `[team.<reviewer>.model]`'s `models` (or the
+  policy's order), among no-secret local reviewers only.
+- Then the kind's `revision.<kind>` table must exist (`revision-not-granted`) and, when
+  the kind consults, name a `question_route` (`question-route-not-granted`).
+- Two rounds of worker and reviewer must fit that table: four launches, and twice the sum
+  of the two token budgets and of the two wall budgets
+  (`revision-allowance-insufficient`; `revision-budget-overflow` when a figure is not a
+  safe integer).
+
+[Proposals](proposals.md#failures) lists these checks beside the kind's other refusals.
+
+### Named route grants
+
+`--review-route` replaces step 6. After the worker budget, and before the review and
+checks budgets of step 5, it refuses:
+
+- `review-route-not-granted`: the alias is unknown, `review_disclosure` does not list the
+  project for it, or the kind's nonempty `review.models` omits its model.
+- `no-reviewer-of-another-family`: the route's family is the worker's.
+
+The budgets then follow, with these differences:
+
+- An included-only route takes only token and wall budgets, both required. When the kind
+  or the policy names a review `usd`, the grant drops it and adds the narrowing
+  `review.usd: included-only, granted maximum additional USD 0`. A metered route requires
+  all three dimensions.
+- After both budgets, a Pi route needs a non-subscription Hyper reviewer with a held key
+  and the same model and family in `reviewers`, else `review-route-not-granted`.
+
+A retry of such a grant keeps the route. It refuses `review-route-pin-changed` when the
+alias is gone or its entry changed, and `retry-constraints-changed` when the route's
+model is not the recorded reviewer, a recorded budget or checks time exceeds the kind's,
+or an included-only review recorded a `usd` budget.
 
 ## Named review routes
 
@@ -148,7 +197,8 @@ Before selection, grant full captured-tree disclosure in the
 `[sources.tasks.review_disclosure]` table, mapping each configured route alias
 to a nonempty list of eligible project prefixes. The grant covers unchanged
 files, captured untracked files and the review packet. An omitted project
-and route pair refuses before claim.
+and route pair refuses before claim. [Named route grants](#named-route-grants) lists the
+grant checks in order.
 
 An explicit selection uses the exact route. A nonempty kind model list must
 include its model, and the review family must differ from the worker family.
@@ -305,9 +355,20 @@ inspection report their observed basis and headroom. If the configured journal i
   which covers every pinned provider and qualification digest.
 - `preflight`: the `grant` (worker and reviewer with id, family, credential `env` and
   `file` or `mode`, `subscription`, provider `{id, file, sha256}`, `local` reference;
-  tools; `budget`; `reviewBudget`; `checksWallSeconds`; `narrowings`; `required`), or
-  the grant check that refused. When preflight passes, also the `limits` marks,
-  `policyDigest`, the checked facts and the pi version. Never a key.
+  tools; `budget`; `reviewBudget`; `checksWallSeconds`; `narrowings`; `required`; and
+  `procedure` with the fields below), or the grant check that refused. When preflight
+  passes, also the `limits` marks, `policyDigest`, the checked facts and the pi version.
+  Never a key.
+- `reserved` repeats the full grant on `document-revision/1`.
 - `runtime-started` and `review-started`: `usdEnforced` (whether the dollar stop is
   armed) and `providerConfig`, the identity of the session's `models.json` and
   `auth.json`. The [attempt record](attempt-record.md) lists the rest.
+
+By procedure and review, the `grant` adds:
+
+| Grant | Added fields |
+| --- | --- |
+| `single-pass/1` | `producer` (participant name), `producerRole` (its instructions, null on a change kind) |
+| `document-revision/1` | `revision`: `maxRounds`, `consult`, `questionRoute` (null unless the kind consults), `producer` and `reviewer` (each `name`, `role`, `model`, `budget`), and `totals`: `launches` (4) against `maxLaunches`, `tokens` (two rounds) against `tokenCeiling`, and `minWallSeconds` (two rounds) against `wallSeconds` |
+| a named route | `reviewRoute`: the alias as `name` and the `digest` of its policy entry |
+| an included-only route | also `funding` (`sessions: 1`, `maxAdditionalUsd: 0`); its `reviewer` has only `id` and `family`, and its `reviewBudget` no `usd` |

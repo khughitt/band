@@ -569,6 +569,8 @@ exists it ends `refused-at-start` and settles its reservation.
 
 `band resume` also reports `question-route-unavailable`, with `status: "error"` and exit
 1, when it cannot find `relay`; the attempt keeps waiting.
+[Resume and cancel exits](attempts.md#resume-and-cancel-exits) lists every status and exit
+code of `band resume` and `band cancel`.
 
 Known gaps: the recheck reads each record once more before the verdict, and nothing
 after; the tracker guards only `note` and `attach` with an expected revision, so a later

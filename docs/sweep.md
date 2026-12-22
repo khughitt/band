@@ -26,7 +26,9 @@ In order, each command in band's allowlisted environment ([environment](attempts
 
 1. The flows project's root (`tasks projects`), for its `evals/trials`; none when
    flows is not registered.
-2. The policy, as `band run` loads it, and every kind file.
+2. The policy, as `band run` loads it, and every kind file; then the admission journal
+   the policy configures, without a lock. It is read again after step 7, and a journal or
+   policy that changed in between makes admission unknown (`admission-stale`).
 3. This host's attempt store, every `events.jsonl` under
    `$XDG_STATE_HOME/band/attempts/`, read without its lock and never repaired.
 4. The `--no-fetch` probe: `tasks show --no-fetch band-no-fetch-probe` and `tasks doc
@@ -55,7 +57,8 @@ these effects:
   checks (`project-checks-unreadable`), a local linked document (`request-input-unreadable`).
 - A failed open-task list or any failed kind-tag list sets `not_opted_in` to null. The attempts
   root or an attempt log makes `review` a lower bound, so each task with a readable
-  resolution gets `review-capacity-unknown`.
+  resolution gets `review-capacity-unknown`. So does an admission journal that cannot be
+  used, which also adds its own check to every decision; it is not an error in `errors`.
 - A resolution with `source-unavailable`, `source-unsupported` or
   `request-input-unreadable` adds a `task <ref>` error; an opted-in task keeps its
   decision, with the issue among its reasons.
@@ -68,7 +71,8 @@ not an error.
 Each reason is `{class, check, detail}`; every reason found is listed. Readiness
 reasons are reconciled with `tasks ready`, which stays the arbiter. Then any `filter`
 gives `not-selected`; else any `refusal` gives `refused`; else any `unknown` gives
-`unknown`; else `candidate`. `info` never affects the decision.
+`unknown`; else `candidate`. `info` never affects the decision. A policy without
+`dispatch.admission` adds no admission reason.
 
 | Check | Class | When |
 | --- | --- | --- |
@@ -91,6 +95,12 @@ gives `not-selected`; else any `refusal` gives `refused`; else any `unknown` giv
 | `retry-authorization-required` | refusal | touched history and no eligible grant |
 | `accepted-awaiting-integration`, `notes-since-last-attempt`, `note-history-unknown` | info | resolution facts |
 | `uses-flows`, `in-flows-trial` | refusal | the project checks |
+| `admission-execution-cap` | refusal | no supervised execution slot is left (`admission.execution.headroom` below 1) |
+| `admission-item-held` | refusal | a reservation or an attended artifact review for this task still holds execution or review capacity |
+| `admission-invalid` | unknown | the admission journal fails a check of its path, file safety, checksums, chain or identity |
+| `admission-unavailable` | unknown | the admission journal is missing, unreadable or unparseable |
+| `admission-stale` | unknown | the journal or the policy changed during the sweep |
+| `admission-history` | unknown | an attempt log the journal names is missing or disagrees with it |
 | `kind-not-granted` | refusal | a document kind the policy's `document_kinds` does not list |
 | `project-checks-unreadable` | unknown | the project checks could not be read |
 
@@ -125,9 +135,8 @@ precedence over an external one. `band run` computes the id from the same reads 
 
 ## Review capacity
 
-The top-level `admission` observation reports the namespace, journal revision,
-policy digest, interactive reserve, execution and review headroom, reservations
-and next action. The review count includes distinct unsettled review holds.
+The top-level [`admission`](#report-and-exit-status) observation reports what the
+admission journal holds. The review count includes distinct unsettled review holds.
 A missing configuration allows browsing source candidates and reports the
 configuration needed for a run. An unreadable journal or incomplete reservation
 history yields unknown admission. An exhausted execution pool refuses further
@@ -140,10 +149,10 @@ or the scanned tasks name ([review capacity](policy.md#review-capacity)):
 | Field | Meaning |
 | --- | --- |
 | `cap` | `dispatch.review_cap`, or null when unset |
-| `outstanding` | how many distinct attempts count |
+| `outstanding` | how many distinct attempts count, those with a held review reservation included |
 | `attempts` | their ids, sorted |
 | `uncertain` | sorted ids whose count is unknown, and attempts the store could not read |
-| `lower_bound` | true when `uncertain` is non-empty, the store or an attempt log could not be read, or a resolution has `source-unavailable`, `source-unsupported`, `attempt-store-unreadable`, `source-changed`, `resolution-invalid`, `decision-invalid` or `decision-conflict` |
+| `lower_bound` | true when `uncertain` is non-empty, the store, an attempt log or a configured admission journal could not be used, or a resolution has `source-unavailable`, `source-unsupported`, `attempt-store-unreadable`, `source-changed`, `resolution-invalid`, `decision-invalid` or `decision-conflict` |
 | `headroom` | `cap` minus `outstanding`; null without a cap or with a lower bound |
 
 Every opted-in task with a readable resolution gets `review-capacity-unknown` (unknown)
@@ -158,9 +167,32 @@ stdout carries one indented JSON object:
 | --- | --- |
 | `snapshot` | `at` (ISO time), `band_commit` and `tasks_version` (null when unreadable), `policy_digest`, `attempts_root`, `kinds` (names), `projects` (prefixes swept) |
 | `review` | the review count above |
+| `admission` | the admission journal's state (below) |
 | `projects[]` | `prefix`, `root` (empty when its lookup failed), `not_opted_in` (open tasks without an opt-in, null if the open list or any tag list failed), `errors` (strings) |
 | `decisions[]` | one per opted-in task and kind (below) |
 | `errors[]` | `{scope, detail}`, scope `attempts`, `attempt:<id>` or `task <ref>` |
+
+`admission` has `status`, `nextAction` (a sentence for the person) and:
+
+| `status` | Other fields |
+| --- | --- |
+| `unknown` | `check`: `admission-unconfigured`, or one of the unknown admission checks [above](#decisions) |
+| `observed` | `namespace`, `sequence` and `journalDigest` (of the last journal entry), `policyDigest`; `execution` (`unit`, `cap`, `interactiveReserve`, `held`, `headroom`: the cap less the reserve and the held slots); `review` (`unit`, `cap`, `outstanding`, `headroom`, null while the count is a lower bound); `artifactReviews[]` and `reservations[]` |
+
+Each of `artifactReviews[]`, one per [attended artifact review](artifact-review.md#attended-artifact-review-attempts),
+has `key`, `attempt`, `source` (task id), `stop` (reason or null), `permit` (or null),
+`executionHeld` and `reviewHeld`. Each of `reservations[]` has `ref`
+([reservation](attempt-record.md#shared-values)), `source` (`kind`, `project`, `ref`),
+`request` (`id`, or null with a `reason`), `retry` (grant reference or null),
+`claimPublication` (`no-intent` before the claim, else `committed`, `refused` or
+`unknown`), `retryConsumed` (whether the predecessor's log
+records it; null without a retry or that log), `executionHeld`, `reviewHeld`, `cancel`
+(the cancellation's evidence or null), `settled` (`execution` and `review`: the evidence
+that released each, or null) and, on `document-revision/1`, `revision`: `deadlineMs`,
+`maxLaunches`, `consumedCount`, `drainedCount`, `remainingLaunches`, `returnedLaunches`,
+`allocatedTokens`, `encumberedTokens`, `returnedTokens` and `launches[]`, each `index`,
+`round`, `slot`, `participant`, `unit`, `consumed`, `launchKnown`, `exitKnown` and
+`usageKnown` (null until consumed), `usable`, and `tokens` (what it used, or null).
 
 A decision has `project`, `ref`, `title` (null when unreadable), `action`, `decision`
 (`candidate`, `not-selected`, `refused`, `unknown`), `reasons`, `request_id` (or null),
