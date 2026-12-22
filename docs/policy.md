@@ -199,7 +199,7 @@ session's `models.json`. The loader rejects it unless all of these hold:
   that credential; a header may carry `$` or a credential only as that reference.
 - With `mode = "none"`, `baseUrl` is `http://127.0.0.1:<port>/v1` or
   `http://[::1]:<port>/v1` (a final slash allowed), `apiKey` is `"ollama"`, every cost
-  is 0, and each model sets `contextWindow` and `maxTokens`; no header value may
+  is 0, and each granted model sets `contextWindow` and `maxTokens`; no header value may
   contain `$`, and no credential-bearing header (`authorization`, `proxy-authorization`, `cookie`,
   `x-api-key`, `api-key`, in any case) may be set.
 - `models` is non-empty with unique `id`s. A model has only `id`, `name`, `reasoning`,
@@ -252,8 +252,8 @@ above zero, its dollar ceiling (`limit:usd`). Zero prices or `subscription = tru
 meter dollars without a stop. With a dollar ceiling granted and no subscription,
 catalog pricing that pi reports malformed or not at all stops the session before its
 prompt; a subscription session skips the pricing check. The reviewer has
-the same stops under the review grant, which always includes dollars. Setup, baseline
-and checks each stop at the checks wall time.
+the same stops under the review grant, which includes dollars except on an
+included-only route. Setup, baseline and checks each stop at the checks wall time.
 
 None of these is a boundary the worker cannot reach around. The `preflight` event
 records each limit's mark from `src/limits.ts`:
