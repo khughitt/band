@@ -3,11 +3,16 @@
 Type: data model; document types 1. This covers band's policy file, the kind files that
 request tools, models and budgets, the grant an attempt receives (the request
 intersected with the policy), how each limit is marked, and what an attempt records of
-its grant. Both TOML formats are currently unversioned: neither carries a version
-field, and the loader rejects what the tables below say it rejects. [Attempts](attempts.md)
-describes when the grant is computed and checked; [local models](local-models.md) owns
+its grant. It also covers the authority file of an attended artifact review, named review
+routes, custom providers and credentials, how reviewer effort is chosen, and review and
+execution capacity. Both TOML formats are currently unversioned: neither carries a version
+field, and the loader rejects what the tables below say it rejects. The authority file is
+currently unversioned too; the qualification evidence record of a named review route
+accepts `schema` 1 only. [Attempts](attempts.md) describes when the grant is computed and checked; [local models](local-models.md) owns
 the qualification file of a no-secret local model; [attempt resolution](attempt-resolution.md)
-owns how review capacity is counted. A policy grants; a kind only requests.
+owns how review capacity is counted; [attended artifact review](artifact-review.md) owns
+the exchange its authority file permits; [supervised cutover](supervised-cutover.md) is
+the procedure that initializes admission. A policy grants; a kind only requests.
 
 ## Policy file
 
@@ -34,7 +39,7 @@ Everything sits under `[sources.tasks]`:
 | `review_ceilings` | Required table, same keys, for the reviewer session. A default or metered Pi reviewer needs all three (see [Grants](#grants)). |
 | `checks.wall_seconds` | Required positive ceiling for each setup, baseline and checks run. |
 | `dispatch.review_cap` | Required for supervised runs. Nonnegative integer count of attempts. See [Review capacity](#review-capacity). |
-| `dispatch.admission` | Host-local capacity and namespace binding. See [Supervised cutover](#supervised-cutover). |
+| `dispatch.admission` | Host-local capacity and namespace binding, required for supervised runs. See [Review capacity](#review-capacity). |
 | `review_routes.<name>` | Optional pinned named review selection. See [Named review routes](#named-review-routes). |
 | `workers`, `reviewers` | Required non-empty arrays of model tables (below). |
 | `providers.<id>` | Optional custom pi providers; see [Providers](#providers). |
@@ -282,35 +287,17 @@ ceiling below current occupancy drains that pool by refusing new work. A missing
 cap or unreadable history leaves admission unavailable. Sweep and resolution
 inspection report their observed basis and headroom. If the configured journal is unreadable, the review count is a lower bound and its headroom is unknown. Recovery can release proven local execution while source reconciliation still reports an error and holds review.
 
-## Supervised cutover
+`[sources.tasks.dispatch.admission]` accepts only these keys, and requires
+`dispatch.review_cap` beside them:
 
-1. Quiesce all Band writers using the local attempt store. Finish recovery of
-   interrupted historical attempts and verify their source and artifact history.
-   Use one operator-controlled canonical state directory, attempt store and policy
-   on one host. Preserve a verified copy together with the corresponding records.
-2. Configure `review_cap` and the `[sources.tasks.dispatch.admission]` table.
-   Set `state_root` to the absolute canonical parent of Band's `attempts` directory
-   under its XDG state home. Supply nonnegative integer `execution_cap` and
-   `interactive_reserve` in concurrent attempts. See `policy.example.toml`.
-3. With the initial namespace field omitted, run `band admission init`. It checks
-   the opening history, creates the journal and prints a namespace receipt. Pin
-   that exact value as `namespace` in the admission table. Preserve the lock,
-   journal and attempt evidence together. A missing pinned namespace requires
-   restoring verified state. Copying the store to another root or inode invalidates
-   the binding.
-4. Use a native Tasks writer that supports `start --claim-fence-v1` and synchronous
-   Git publication of the exact authored task record. Check that `tasks` resolves
-   to the intended executable. Inspect `band sweep` and `band resolve inspect`
-   before the first separately authorized run.
+| Key | Meaning and allowed values |
+| --- | --- |
+| `state_root` | Required canonical absolute path: the parent of Band's `attempts` directory. |
+| `execution_cap` | Required nonnegative integer: concurrent attempts, the reserve included. |
+| `interactive_reserve` | Required nonnegative integer, at most `execution_cap`: the slots kept outside this route. |
+| `namespace` | Required: the 32 lowercase hexadecimal characters `band admission init` printed. Only that command loads a policy without it. |
 
-For rollback, quiesce writers again and reconcile all holds and source effects
-under the qualified writer. Preserve the namespace and execution history.
-Keep older Band writers away from the shared allowance while any hold or effect
-is unresolved. The tested boundary is local process death on Linux. Physical
-power loss, coordinated multi-host allocation, metered balances, nested
-reservations and unattended dispatch require separate enforcement and evidence.
-
-Recovery preserves the original bytes before repairing a recognized torn journal header or restoring a missing final newline on a complete, checksummed transition. A longer fragment with an unverifiable payload requires operator inspection.
+[Supervised cutover](supervised-cutover.md) sets these keys and pins the namespace.
 
 ## What an attempt records
 

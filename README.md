@@ -100,7 +100,7 @@ A task-backed Pi attempt requires:
   project registered. The tasks CLI must support `show --no-fetch` and `doc
   --no-fetch`: band's task reads never run a document provider, and an unsupported
   flag fails explicitly. Supervised runs also require the Tasks writer with
-  `start --claim-fence-v1` and a [pinned admission namespace](docs/policy.md#supervised-cutover).
+  `start --claim-fence-v1` and a [pinned admission namespace](docs/supervised-cutover.md).
 - Requires [lore](https://github.com/khughitt/lore#install), registered with tasks: band
   locates its launcher from `tasks resolve lore --json` (lore has no PATH install), and
   `lore profile session` must resolve the target project's profile from its checkout.
@@ -238,9 +238,10 @@ In reading order:
 
 - [Attempts](docs/attempts.md) — what one `band run` does from admission to the park, recovery, locks, each child's environment, and its failures.
 - [Attempt record](docs/attempt-record.md) — what an attempt writes: the event log, states, end reasons and exit codes, the artifact manifest.
-- [Offline development](docs/development.md) — `band development`: supervised and delegated runs under Autonomy, their exits, cancellation and reconciliation.
-- [Attended artifact review](docs/artifact-review.md) — `band artifact-review`: what a controller submits, inspects, permits and acknowledges.
-- [Policy and grants](docs/policy.md) — the policy file, kinds, the grant, providers, credentials, and which limits are advisory.
+- [Offline development](docs/development.md) — `band development`: supervised and delegated runs under Autonomy, their exits, cancellation and reconciliation, and what an attempt keeps.
+- [Attended artifact review](docs/artifact-review.md) — `band artifact-review`: what a controller submits, inspects, permits and acknowledges, and what an attempt keeps.
+- [Policy and grants](docs/policy.md) — the policy file, kinds, the grant, review routes, providers, credentials, capacity, and which limits are advisory.
+- [Supervised cutover](docs/supervised-cutover.md) — enabling supervised runs on a host: initializing admission, pinning its namespace, rollback and refusals.
 - [Sweep](docs/sweep.md) — what `band sweep` reads, its decisions and reasons, and its report.
 - [Review](docs/review.md) — the reviewer's reply: severity levels, findings, verification, the rubric.
 - [Proposals](docs/proposals.md) — an attempt whose result is a reviewed proposal: the frozen input, the reply contract, validation, the document subject, review binding, judgments and limits.

@@ -29,7 +29,7 @@ wall_seconds = 1800
 wall_seconds = 3600
 
 # Supervised runs require both review capacity and an initialized host-local namespace.
-# See docs/policy.md#supervised-cutover before enabling the example admission table.
+# See docs/supervised-cutover.md before enabling the example admission table.
 [sources.tasks.dispatch]
 review_cap = 1
 
