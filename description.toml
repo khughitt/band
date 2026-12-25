@@ -39,20 +39,26 @@ ref = "readme"
 
 [[connections]]
 kind = "uses"
+target = "project:hostkit"
+reason = "Band runs Hostkit's work-link, when it is on PATH, before it creates a code attempt's worktree."
+ref = "attempts"
+
+[[connections]]
+kind = "uses"
 target = "project:flows"
-reason = "Band refuses a project that is in an active Flows trial, and asks the Flows review-effort helper when it assigns a code reviewer's effort."
+reason = "Band refuses a project that has opted into Flows or is in an active Flows trial. It asks the Flows review-effort helper for a code reviewer's effort, unless a local reviewer supports only high."
 ref = "attempts"
 
 [[connections]]
 kind = "uses"
 target = "project:relay"
-reason = "Band asks Relay before starting work that competes for the host, and sends a curation revision's clarification question through Relay's inbox."
-ref = "attempts"
+reason = "Band asks Relay before starting work that competes for the host, and sends questions from curation revisions and governed science conversations through Relay's inbox."
+ref = "conversations"
 
 [[connections]]
 kind = "uses"
 target = "project:autonomy"
-reason = "Autonomy confines each turn of a governed science conversation, and Band's supervised offline development runs."
+reason = "Autonomy confines each turn of a governed science conversation, and Band's offline development runs, supervised or delegated."
 ref = "readme"
 
 [[connections]]
