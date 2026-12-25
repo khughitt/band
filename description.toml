@@ -1,0 +1,62 @@
+# The other projects Band uses when it runs, one row each, for ops's `about` reader.
+# List every such use, and when a cited page changes, check that its rows still hold.
+# Reference: ops docs/project-descriptions.md
+format = 1
+subject = "project:band"
+
+[[references]]
+id = "readme"
+label = "What Band does today and what it requires"
+path = "README.md"
+
+[[references]]
+id = "attempts"
+label = "What one attempt does, start to finish"
+path = "docs/attempts.md"
+
+[[references]]
+id = "conversations"
+label = "Governed scientific conversations"
+path = "docs/conversations.md"
+
+[[connections]]
+kind = "uses"
+target = "project:tasks"
+reason = "Band takes development work from Tasks. It claims, notes and parks the task, and never closes it."
+ref = "attempts"
+
+[[connections]]
+kind = "uses"
+target = "project:lore"
+reason = "Band asks Lore for the project's profile and for a selection of the global instructions, when a worker's kind requests them."
+ref = "attempts"
+
+[[connections]]
+kind = "uses"
+target = "project:hq"
+reason = "Band runs the Pi installation that HQ pins, and refuses an attempt when HQ's facts about Pi are missing or stale."
+ref = "readme"
+
+[[connections]]
+kind = "uses"
+target = "project:flows"
+reason = "Band refuses a project that is in an active Flows trial, and asks the Flows review-effort helper when it assigns a code reviewer's effort."
+ref = "attempts"
+
+[[connections]]
+kind = "uses"
+target = "project:relay"
+reason = "Band asks Relay before starting work that competes for the host, and sends a curation revision's clarification question through Relay's inbox."
+ref = "attempts"
+
+[[connections]]
+kind = "uses"
+target = "project:autonomy"
+reason = "Autonomy confines each turn of a governed science conversation, and Band's supervised offline development runs."
+ref = "readme"
+
+[[connections]]
+kind = "uses"
+target = "project:sci"
+reason = "The worker in a governed science conversation calls Science, whose ledger owns every effect."
+ref = "conversations"

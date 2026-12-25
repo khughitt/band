@@ -83,6 +83,7 @@ Band keeps per-module Vitest suites directly in `tests/` to keep the existing su
 - `scripts/hyper-provider.ts` prints a provider definition for the chosen Hyper models (`--model`, repeatable) from Hyper's catalog, mapped as `@charmland/pi-hyper-provider` 0.4.2 does, with its sha256 on stderr; it writes nothing and sends no key.
 - Task records — in the project's records directory (`tasks where` names it).
 - `tools/` — vendored from ops; update from there, not here.
+- `description.toml` — the other projects Band uses when it runs, each with a condition and a cited page; a change that adds, removes or alters such a use updates its row.
 - `src/decision.ts` holds the decision record's types, strict parsers, canonical digest and correction-chain resolution, and `src/findings.ts` the review reply's types and parser, below the modules that use them. `src/resolution/` owns attempt resolution (projection, validation, retry storage, frozen evidence, external registration and resolution I/O) behind `src/resolution/index.ts`. `src/` has no import cycles, type-only imports included (`tests/import-cycles.test.ts`): give a type two layers share a home in the lower one.
 - `src/worker-context.ts` declares change-worker launch facts and seals the verified Lore selection before Pi starts.
 - `src/` — band's TypeScript sources, run directly by Node ≥ 26; `src/runtime/pi-rpc.ts` owns the pi RPC client; `bin/band` is the launcher.
