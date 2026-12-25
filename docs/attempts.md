@@ -226,8 +226,8 @@ A qualified route can still refuse or stop without a substitute.
    ([proposals](proposals.md#worker)).
 3. `workspace-intent` names `<root>/.worktrees/band-<short>` and branch
    `band/<task-id>-<short>` (`<short>`: the id's last eight characters, lower case).
-   Band runs `work-link --ensure .worktrees` when on PATH, then `git worktree add` at the
-   start commit and `git worktree lock` (`workspace-result`, `workspace`), and releases
+   Band runs Hostkit's `work-link --ensure .worktrees` when on PATH, then
+   `git worktree add` at the start commit and `git worktree lock` (`workspace-result`, `workspace`), and releases
    the item lock.
 4. On the new tree band repeats eligibility's justfile and flows checks, runs
    `just setup` when the recipe exists, then `just gate` as the baseline (`baseline`).
